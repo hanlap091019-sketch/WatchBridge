@@ -9,6 +9,9 @@ object SupportedApps {
     val OTT_CALL_APPS: Map<String, String> = mapOf(
         "com.zing.zalo" to "Zalo",
         "com.facebook.orca" to "Messenger",
+        "com.facebook.katana" to "Messenger",
+        "com.facebook.mlite" to "Messenger",
+        "com.facebook.lite" to "Messenger",
         "org.telegram.messenger" to "Telegram"
     )
 }
