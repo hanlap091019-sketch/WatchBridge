@@ -19,17 +19,56 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Prepare fixed signing keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using keystore from GitHub Secret KEYSTORE_BASE64"
+            echo "$KEYSTORE_BASE64" | base64 -d > app/debug.keystore
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+          elif [ -f "app/debug.keystore" ]; then
+            echo "Using committed fixed keystore: app/debug.keystore"
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No fixed keystore found! Generating a new app/debug.keystore. Download the 'watchbridge-keystore' artifact and place it in app/debug.keystore (or set KEYSTORE_BASE64 secret) so future APKs share the same signature and install as updates."
+            keytool -genkeypair -v \
+              -keystore app/debug.keystore \
+              -storepass "${KEYSTORE_PASSWORD:-android}" \
+              -alias "${KEY_ALIAS:-androiddebugkey}" \
+              -keypass "${KEY_PASSWORD:-android}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=WatchBridge,O=Personal,C=VN"
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
 
       - name: Run unit tests & build Debug APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >
           gradle testDebugUnitTest assembleDebug
           -PversionCode=${{ github.run_number }}
           -PversionName=1.0.${{ github.run_number }}
           --no-daemon
+
+      - name: Upload fixed keystore (first run only)
+        if: steps.keystore.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: watchbridge-keystore
+          path: app/debug.keystore
+          retention-days: 30
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
