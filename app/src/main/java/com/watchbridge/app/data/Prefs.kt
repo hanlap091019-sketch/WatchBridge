@@ -1,0 +1,51 @@
+package com.watchbridge.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * Centralised SharedPreferences wrapper so adding new options later stays simple.
+ */
+class Prefs(context: Context) {
+
+    private val sp: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var mapsEnabled: Boolean
+        get() = sp.getBoolean(KEY_MAPS_ENABLED, true)
+        set(value) = sp.edit().putBoolean(KEY_MAPS_ENABLED, value).apply()
+
+    var ottEnabled: Boolean
+        get() = sp.getBoolean(KEY_OTT_ENABLED, true)
+        set(value) = sp.edit().putBoolean(KEY_OTT_ENABLED, value).apply()
+
+    var distanceThresholdMeters: Int
+        get() = sp.getInt(KEY_DISTANCE_THRESHOLD, DEFAULT_DISTANCE_THRESHOLD_M)
+            .coerceIn(MIN_DISTANCE_THRESHOLD_M, MAX_DISTANCE_THRESHOLD_M)
+        set(value) = sp.edit()
+            .putInt(KEY_DISTANCE_THRESHOLD, value.coerceIn(MIN_DISTANCE_THRESHOLD_M, MAX_DISTANCE_THRESHOLD_M))
+            .apply()
+
+    var cooldownSeconds: Int
+        get() = sp.getInt(KEY_COOLDOWN_SECONDS, DEFAULT_COOLDOWN_SECONDS).coerceAtLeast(1)
+        set(value) = sp.edit().putInt(KEY_COOLDOWN_SECONDS, value.coerceAtLeast(1)).apply()
+
+    var callRepeatSeconds: Int
+        get() = sp.getInt(KEY_CALL_REPEAT_SECONDS, DEFAULT_CALL_REPEAT_SECONDS).coerceAtLeast(2)
+        set(value) = sp.edit().putInt(KEY_CALL_REPEAT_SECONDS, value.coerceAtLeast(2)).apply()
+
+    companion object {
+        private const val PREFS_NAME = "watchbridge_prefs"
+        private const val KEY_MAPS_ENABLED = "maps_enabled"
+        private const val KEY_OTT_ENABLED = "ott_enabled"
+        private const val KEY_DISTANCE_THRESHOLD = "distance_threshold_m"
+        private const val KEY_COOLDOWN_SECONDS = "cooldown_seconds"
+        private const val KEY_CALL_REPEAT_SECONDS = "call_repeat_seconds"
+
+        const val DEFAULT_DISTANCE_THRESHOLD_M = 100
+        const val MIN_DISTANCE_THRESHOLD_M = 20
+        const val MAX_DISTANCE_THRESHOLD_M = 300
+        const val DEFAULT_COOLDOWN_SECONDS = 5
+        const val DEFAULT_CALL_REPEAT_SECONDS = 4
+    }
+}

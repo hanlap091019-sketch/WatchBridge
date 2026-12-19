@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WatchBridge</string>
+    <string name="app_subtitle">Chuyển tiếp chỉ đường &amp; cuộc gọi OTT sang đồng hồ</string>
+
+    <string name="channel_nav_name">Chỉ đường WatchBridge</string>
+    <string name="channel_nav_desc">Thông báo thường để đẩy hướng rẽ sang Huawei Health / Haylou Fun</string>
+    <string name="channel_call_name">Cuộc gọi OTT WatchBridge</string>
+    <string name="channel_call_desc">Nhắc cuộc gọi Zalo, Messenger, Telegram mỗi 4 giây</string>
+
+    <string name="section_permissions">1. Quyền hệ thống</string>
+    <string name="btn_notification_access">Cấp quyền đọc thông báo</string>
+    <string name="btn_battery_optimization">Mở cài đặt tắt tối ưu pin</string>
+    <string name="btn_post_notification">Cấp quyền hiện thông báo (Android 13+)</string>
+
+    <string name="status_listener_on">Đọc thông báo: Đã bật</string>
+    <string name="status_listener_off">Đọc thông báo: Chưa bật</string>
+    <string name="status_battery_on">Tối ưu pin: Đã tắt</string>
+    <string name="status_battery_off">Tối ưu pin: Đang bật</string>
+
+    <string name="section_settings">2. Cấu hình chuyển tiếp</string>
+    <string name="switch_maps">Chuyển tiếp Google Maps</string>
+    <string name="switch_maps_desc">Tách mũi tên ↑↖↗←→↶, khoảng cách &amp; tên đường</string>
+    <string name="switch_ott">Chuyển tiếp cuộc gọi OTT</string>
+    <string name="switch_ott_desc">Zalo, Messenger, Telegram (lặp lại mỗi 4 giây)</string>
+    <string name="label_threshold">Ngưỡng giảm khoảng cách (chống spam): %1$dm</string>
+    <string name="label_threshold_hint">Cooldown tối thiểu: 5 giây • Chỉ bắn mới khi đổi hướng hoặc giảm đủ ngưỡng</string>
+
+    <string name="section_test">3. Kiểm tra nhanh trên đồng hồ</string>
+    <string name="btn_test_nav">Test chỉ đường mẫu</string>
+    <string name="btn_test_call">Test cuộc gọi mẫu</string>
+
+    <string name="footer_tip">Mẹo: Trong Huawei Health hoặc Haylou Fun, hãy bật quyền nhận thông báo từ ứng dụng WatchBridge.</string>
+</resources>

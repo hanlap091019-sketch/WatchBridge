@@ -1,0 +1,201 @@
+package com.watchbridge.app.parser
+
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Pure Kotlin parser for Google Maps turn-by-turn notifications (Vietnamese & English).
+ * Kept Android-free so it can be unit tested directly on JVM.
+ */
+object MapsNotificationParser {
+
+    private val DISTANCE_REGEX = Regex(
+        """(\d+(?:[.,]\d+)?)\s*(km|kilômét|kilomet|m|mét|met|mi|mile|miles|yd|yard|yards|ft|foot|feet)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Order matters: check more specific phrases before generic ones.
+    private val U_TURN_PATTERNS = listOf(
+        "quay đầu", "vòng ngược lại", "u-turn", "u turn", "uturn"
+    )
+    private val SLIGHT_LEFT_PATTERNS = listOf(
+        "chếch sang trái", "chếch trái", "nhẹ sang trái", "đi về bên trái", "giữ làn trái",
+        "bám trái", "slight left", "bear left", "keep left"
+    )
+    private val SLIGHT_RIGHT_PATTERNS = listOf(
+        "chếch sang phải", "chếch phải", "nhẹ sang phải", "đi về bên phải", "giữ làn phải",
+        "bám phải", "slight right", "bear right", "keep right"
+    )
+    private val LEFT_PATTERNS = listOf(
+        "rẽ trái", "ngoặt trái", "sang trái", "bên trái", "turn left", "sharp left", "exit left"
+    )
+    private val RIGHT_PATTERNS = listOf(
+        "rẽ phải", "ngoặt phải", "sang phải", "bên phải", "turn right", "sharp right", "exit right"
+    )
+    private val STRAIGHT_PATTERNS = listOf(
+        "đi thẳng", "tiếp tục", "đi tiếp", "head ", "continue", "go straight", "straight", "proceed"
+    )
+
+    private val IGNORE_PATTERNS = listOf(
+        "đang tính đường", "đang tìm đường", "calculating route", "searching for gps",
+        "hãy đánh giá", "rate this", "chia sẻ ảnh", "share a photo", "kết nối với"
+    )
+
+    private val STRIP_BEFORE_STREET = listOf(
+        Regex("""^.*?\bvào\s+đường\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\bvào\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\bhướng\s+về\s+phía\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\bhướng\s+về\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\btowards?\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\bonto\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\btrên\s+đường\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\btrên\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\bon\s+""", RegexOption.IGNORE_CASE)
+    )
+
+    private val STREET_PREFIX_CLEANUP = listOf(
+        Regex("""^(đường|phố|ngõ|hẻm|đ\.|p\.)\s+""", RegexOption.IGNORE_CASE) to "",
+        Regex("""^đại\s+lộ\s+""", RegexOption.IGNORE_CASE) to "ĐL ",
+        Regex("""^quốc\s+lộ\s+""", RegexOption.IGNORE_CASE) to "QL",
+        Regex("""^tỉnh\s+lộ\s+""", RegexOption.IGNORE_CASE) to "TL"
+    )
+
+    fun parse(title: String?, text: String?, subText: String? = null): NavInstruction? {
+        val cleanTitle = title.orEmpty().trim()
+        val cleanText = text.orEmpty().trim()
+        val cleanSub = subText.orEmpty().trim()
+
+        val combined = listOf(cleanTitle, cleanText, cleanSub)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+        if (combined.isBlank()) return null
+
+        val lower = combined.lowercase(Locale.ROOT)
+        if (IGNORE_PATTERNS.any { lower.contains(it) }) return null
+
+        val distanceMatch = extractDistance(combined)
+        val arrowMatch = detectDirection(lower)
+
+        // Require at least a recognized maneuver or a distance so we skip generic Maps notifications.
+        if (arrowMatch == null && distanceMatch == null) {
+            return null
+        }
+
+        val arrow = arrowMatch ?: DirectionArrow.STRAIGHT
+        val street = extractStreet(cleanTitle, cleanText)
+
+        return NavInstruction(
+            arrow = arrow,
+            distanceMeters = distanceMatch?.first,
+            distanceText = distanceMatch?.second,
+            street = street
+        )
+    }
+
+    internal fun detectDirection(lowerText: String): DirectionArrow? {
+        return when {
+            U_TURN_PATTERNS.any { lowerText.contains(it) } -> DirectionArrow.U_TURN
+            SLIGHT_LEFT_PATTERNS.any { lowerText.contains(it) } -> DirectionArrow.SLIGHT_LEFT
+            SLIGHT_RIGHT_PATTERNS.any { lowerText.contains(it) } -> DirectionArrow.SLIGHT_RIGHT
+            LEFT_PATTERNS.any { lowerText.contains(it) } -> DirectionArrow.LEFT
+            RIGHT_PATTERNS.any { lowerText.contains(it) } -> DirectionArrow.RIGHT
+            STRAIGHT_PATTERNS.any { lowerText.contains(it) } -> DirectionArrow.STRAIGHT
+            else -> null
+        }
+    }
+
+    internal fun extractDistance(input: String): Pair<Int, String>? {
+        val match = DISTANCE_REGEX.find(input) ?: return null
+        val valueStr = match.groupValues[1].replace(',', '.')
+        val value = valueStr.toDoubleOrNull() ?: return null
+        val unit = match.groupValues[2].lowercase(Locale.ROOT)
+
+        val meters = when (unit) {
+            "km", "kilômét", "kilomet" -> (value * 1000.0).roundToInt()
+            "m", "mét", "met" -> value.roundToInt()
+            "mi", "mile", "miles" -> (value * 1609.34).roundToInt()
+            "yd", "yard", "yards" -> (value * 0.9144).roundToInt()
+            "ft", "foot", "feet" -> (value * 0.3048).roundToInt()
+            else -> return null
+        }
+
+        val formatted = formatDistance(meters)
+        return meters to formatted
+    }
+
+    fun formatDistance(meters: Int): String {
+        return if (meters >= 1000) {
+            val km = meters / 1000.0
+            if (meters % 1000 == 0) {
+                "${meters / 1000}km"
+            } else {
+                String.format(Locale.US, "%.1fkm", km)
+            }
+        } else {
+            "${meters.coerceAtLeast(0)}m"
+        }
+    }
+
+    internal fun extractStreet(title: String, text: String): String {
+        // In Google Maps, text usually carries the maneuver + street ("Rẽ phải vào Đường Lê Lợi"),
+        // while title often carries the distance or maneuver ("200 m").
+        val candidates = listOf(text, title).filter { it.isNotBlank() }
+
+        for (candidate in candidates) {
+            var cleaned = candidate
+                .replace(DISTANCE_REGEX, "")
+                .replace("•", " ")
+                .replace("·", " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim(' ', '-', '–', ',', ':')
+
+            // Prefer text after Vietnamese/English transition prepositions.
+            var strippedByPreposition = false
+            for (regex in STRIP_BEFORE_STREET) {
+                if (regex.containsMatchIn(cleaned)) {
+                    cleaned = regex.replace(cleaned, "").trim()
+                    strippedByPreposition = true
+                    break
+                }
+            }
+
+            // If no preposition matched, strip leading maneuver phrases.
+            if (!strippedByPreposition) {
+                cleaned = stripLeadingManeuver(cleaned)
+            }
+
+            // Clean redundant prefixes like "Đường", "Phố", "Đại lộ", "Quốc lộ".
+            for ((regex, replacement) in STREET_PREFIX_CLEANUP) {
+                cleaned = regex.replace(cleaned, replacement)
+            }
+
+            // Remove trailing ETA/distance snippets separated by " - " or "(".
+            cleaned = cleaned
+                .substringBefore(" - ")
+                .substringBefore(" (")
+                .trim(' ', '-', '–', ',', ':', '.')
+
+            if (cleaned.length >= 2) {
+                return cleaned
+            }
+        }
+        return ""
+    }
+
+    private fun stripLeadingManeuver(input: String): String {
+        val allPatterns = (U_TURN_PATTERNS + SLIGHT_LEFT_PATTERNS + SLIGHT_RIGHT_PATTERNS +
+            LEFT_PATTERNS + RIGHT_PATTERNS + STRAIGHT_PATTERNS)
+            .sortedByDescending { it.length }
+
+        var result = input.trim()
+        val lower = result.lowercase(Locale.ROOT)
+        for (pattern in allPatterns) {
+            val trimmedPattern = pattern.trim()
+            if (lower.startsWith(trimmedPattern)) {
+                result = result.substring(trimmedPattern.length).trim(' ', '-', '–', ',', ':')
+                break
+            }
+        }
+        return result
+    }
+}
