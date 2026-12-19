@@ -220,14 +220,19 @@ class WatchBridgeListenerService : NotificationListenerService() {
     companion object {
         private val INCOMING_CALL_KEYWORDS = listOf(
             "cuộc gọi đến",
+            "cuộc gọi âm thanh",
             "đang gọi",
+            "đang đổ chuông",
+            "chạm để trả lời",
             "gọi thoại",
             "gọi video",
             "incoming call",
+            "audio call",
             "is calling",
             "calling you",
             "voice call",
             "video call",
+            "tap to answer",
             "ringing"
         )
 
