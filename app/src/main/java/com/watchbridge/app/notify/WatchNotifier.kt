@@ -123,7 +123,8 @@ object WatchNotifier {
     }
 
     fun sendTestNav(context: Context): Boolean {
-        return postNav(context, shortLine = "↗ 150m Nguyễn Trãi", title = "Chỉ đường (Thử)")
+        val sample = "↑ ↖ ↗ ← → ↓\nQuay: ↶ ↩ ↪ ↺ ↻\nNgoặt: ↰ ↱ ↵ ⇄"
+        return postNav(context, shortLine = sample, title = "Test full mũi tên")
     }
 
     fun sendTestCall(context: Context): Boolean {
