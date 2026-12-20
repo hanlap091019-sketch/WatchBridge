@@ -15,6 +15,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_MAPS_ENABLED, true)
         set(value) = sp.edit().putBoolean(KEY_MAPS_ENABLED, value).apply()
 
+    var useTextDirections: Boolean
+        get() = sp.getBoolean(KEY_USE_TEXT_DIRECTIONS, false)
+        set(value) = sp.edit().putBoolean(KEY_USE_TEXT_DIRECTIONS, value).apply()
+
     var ottEnabled: Boolean
         get() = sp.getBoolean(KEY_OTT_ENABLED, true)
         set(value) = sp.edit().putBoolean(KEY_OTT_ENABLED, value).apply()
@@ -37,6 +41,7 @@ class Prefs(context: Context) {
     companion object {
         private const val PREFS_NAME = "watchbridge_prefs"
         private const val KEY_MAPS_ENABLED = "maps_enabled"
+        private const val KEY_USE_TEXT_DIRECTIONS = "use_text_directions"
         private const val KEY_OTT_ENABLED = "ott_enabled"
         private const val KEY_DISTANCE_THRESHOLD = "distance_threshold_m"
         private const val KEY_COOLDOWN_SECONDS = "cooldown_seconds"

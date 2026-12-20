@@ -62,6 +62,11 @@ class MainActivity : AppCompatActivity() {
             prefs.mapsEnabled = isChecked
         }
 
+        binding.switchTextMode.isChecked = prefs.useTextDirections
+        binding.switchTextMode.setOnCheckedChangeListener { _, isChecked ->
+            prefs.useTextDirections = isChecked
+        }
+
         binding.switchOtt.isChecked = prefs.ottEnabled
         binding.switchOtt.setOnCheckedChangeListener { _, isChecked ->
             prefs.ottEnabled = isChecked
@@ -93,8 +98,13 @@ class MainActivity : AppCompatActivity() {
         // Test buttons
         binding.btnTestNav.setOnClickListener {
             if (!ensurePostPermissionOrPrompt()) return@setOnClickListener
-            val sent = WatchNotifier.sendTestNav(this)
-            val msg = if (sent) "Đã gửi: ↗ 150m Nguyễn Trãi" else "Không gửi được thông báo"
+            val useText = prefs.useTextDirections
+            val sent = WatchNotifier.sendTestNav(this, useText = useText)
+            val msg = when {
+                !sent -> "Không gửi được thông báo"
+                useText -> "Đã gửi test chế độ chữ (RT3)"
+                else -> "Đã gửi test chế độ mũi tên (Band 7)"
+            }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 

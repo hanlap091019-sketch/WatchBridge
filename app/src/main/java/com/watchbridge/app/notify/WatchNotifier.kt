@@ -122,9 +122,13 @@ object WatchNotifier {
         NotificationManagerCompat.from(context).cancel(CALL_NOTIFICATION_ID)
     }
 
-    fun sendTestNav(context: Context): Boolean {
-        val sample = "↑ ↖ ↗ ← → ↓\nQuay: ↶ ↩ ↪ ↺ ↻\nNgoặt: ↰ ↱ ↵ ⇄"
-        return postNav(context, shortLine = sample, title = "Test full mũi tên")
+    fun sendTestNav(context: Context, useText: Boolean = false): Boolean {
+        val sample = if (useText) {
+            "PHẢI 150m Nguyễn Trãi\nQUAY ĐẦU 50m Lê Lợi"
+        } else {
+            "→ 150m Nguyễn Trãi\n↓ 50m Lê Lợi"
+        }
+        return postNav(context, shortLine = sample, title = "Chỉ đường (Thử)")
     }
 
     fun sendTestCall(context: Context): Boolean {

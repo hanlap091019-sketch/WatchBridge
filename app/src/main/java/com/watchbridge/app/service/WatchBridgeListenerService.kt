@@ -126,7 +126,7 @@ class WatchBridgeListenerService : NotificationListenerService() {
         if (shouldSend) {
             WatchNotifier.postNav(
                 context = this,
-                shortLine = instruction.toShortWatchText()
+                shortLine = instruction.toShortWatchText(useText = prefs.useTextDirections)
             )
         }
     }

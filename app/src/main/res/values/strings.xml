@@ -20,7 +20,9 @@
 
     <string name="section_settings">2. Cấu hình chuyển tiếp</string>
     <string name="switch_maps">Chuyển tiếp Google Maps</string>
-    <string name="switch_maps_desc">Tách mũi tên ↑↖↗←→↶, khoảng cách &amp; tên đường</string>
+    <string name="switch_maps_desc">Tách mũi tên ↑↖↗←→↓, khoảng cách &amp; tên đường</string>
+    <string name="switch_text_mode">Dùng chữ thay mũi tên (RT3)</string>
+    <string name="switch_text_mode_desc">Tắt = ↑↖↗←→↓ (Band 7) • Bật = THẲNG/TRÁI/PHẢI/QUAY ĐẦU</string>
     <string name="switch_ott">Chuyển tiếp cuộc gọi OTT</string>
     <string name="switch_ott_desc">Zalo, Messenger, Telegram (lặp lại mỗi 4 giây)</string>
     <string name="label_threshold">Ngưỡng giảm khoảng cách (chống spam): %1$dm</string>
