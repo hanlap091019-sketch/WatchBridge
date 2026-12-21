@@ -74,8 +74,10 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
         val notification = statusBarNotification.notification ?: return
 
-        // Skip pure group summary containers.
-        if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        // Skip pure group summary containers for non-Maps apps.
+        if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 &&
+            pkg != SupportedApps.GOOGLE_MAPS
+        ) return
 
         when {
             pkg == SupportedApps.GOOGLE_MAPS -> handleGoogleMaps(notification)
@@ -110,23 +112,54 @@ class WatchBridgeListenerService : NotificationListenerService() {
         // NOTE: Intentionally DO NOT skip FLAG_ONGOING_EVENT because Maps navigation
         // notifications are pinned/ongoing.
         val extras = notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+        val title = (extras.getCharSequence(Notification.EXTRA_TITLE_BIG)
+            ?: extras.getCharSequence(Notification.EXTRA_TITLE))
+            ?.toString()?.trim().orEmpty()
 
-        val instruction = MapsNotificationParser.parse(title, text, subText) ?: return
+        val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.mapNotNull { it?.toString()?.trim() }
+            ?.filter { it.isNotBlank() }
+            ?.joinToString(" · ")
+            .orEmpty()
 
+        val text = listOf(
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+            textLines.takeIf { it.isNotBlank() }
+        ).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+
+        val subText = listOf(
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString(),
+            notification.tickerText?.toString()
+        ).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+
+        val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+        val instruction = MapsNotificationParser.parse(title, text, subText)
+
+        if (instruction == null) {
+            prefs.lastMapsDebug = "Bỏ qua (ongoing=$isOngoing): T='$title' | X='$text' | S='$subText'"
+            return
+        }
+
+        val formatted = instruction.toShortWatchText(useText = prefs.useTextDirections)
         val shouldSend = navThrottle.shouldEmit(
             instruction = instruction,
             distanceThresholdMeters = prefs.distanceThresholdMeters,
             cooldownSeconds = prefs.cooldownSeconds
         )
 
+        prefs.lastMapsDebug = if (shouldSend) {
+            "Đã gửi: $formatted\nGốc: T='$title' | X='$text'"
+        } else {
+            "Chặn spam: $formatted\nGốc: T='$title' | X='$text'"
+        }
+
         if (shouldSend) {
             WatchNotifier.postNav(
                 context = this,
-                shortLine = instruction.toShortWatchText(useText = prefs.useTextDirections)
+                shortLine = formatted
             )
         }
     }

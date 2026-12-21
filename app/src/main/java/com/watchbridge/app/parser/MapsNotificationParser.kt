@@ -33,7 +33,8 @@ object MapsNotificationParser {
         "rẽ phải", "ngoặt phải", "sang phải", "bên phải", "turn right", "sharp right", "exit right"
     )
     private val STRAIGHT_PATTERNS = listOf(
-        "đi thẳng", "tiếp tục", "đi tiếp", "head ", "continue", "go straight", "straight", "proceed"
+        "đi thẳng", "tiếp tục", "đi tiếp", "vòng xuyến", "lối ra", "hướng về", "head ", "continue",
+        "go straight", "straight", "proceed", "roundabout", "take exit"
     )
 
     private val IGNORE_PATTERNS = listOf(
@@ -61,9 +62,9 @@ object MapsNotificationParser {
     )
 
     fun parse(title: String?, text: String?, subText: String? = null): NavInstruction? {
-        val cleanTitle = title.orEmpty().trim()
-        val cleanText = text.orEmpty().trim()
-        val cleanSub = subText.orEmpty().trim()
+        val cleanTitle = normalizeSpaces(title)
+        val cleanText = normalizeSpaces(text)
+        val cleanSub = normalizeSpaces(subText)
 
         val combined = listOf(cleanTitle, cleanText, cleanSub)
             .filter { it.isNotBlank() }
@@ -90,6 +91,16 @@ object MapsNotificationParser {
             distanceText = distanceMatch?.second,
             street = street
         )
+    }
+
+    private fun normalizeSpaces(input: String?): String {
+        if (input.isNullOrBlank()) return ""
+        return input
+            .replace('\u00A0', ' ')
+            .replace('\u202F', ' ')
+            .replace('\u2009', ' ')
+            .replace(Regex("""\s+"""), " ")
+            .trim()
     }
 
     internal fun detectDirection(lowerText: String): DirectionArrow? {

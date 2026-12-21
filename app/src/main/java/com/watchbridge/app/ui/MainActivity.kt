@@ -146,6 +146,13 @@ class MainActivity : AppCompatActivity() {
         val needsPostPermission =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !WatchNotifier.hasPostPermission(this)
         binding.btnPostNotificationPermission.visibility = if (needsPostPermission) View.VISIBLE else View.GONE
+
+        val lastDebug = prefs.lastMapsDebug
+        binding.tvLastMapsDebug.text = if (lastDebug.isNotBlank()) {
+            lastDebug
+        } else {
+            "Chưa bắt được thông báo Maps nào"
+        }
     }
 
     private fun openNotificationListenerSettings() {
