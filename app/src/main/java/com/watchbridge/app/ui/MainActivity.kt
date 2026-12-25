@@ -14,9 +14,11 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.watchbridge.app.BuildConfig
 import com.watchbridge.app.R
 import com.watchbridge.app.data.Prefs
+import com.watchbridge.app.data.SupportedApps
 import com.watchbridge.app.databinding.ActivityMainBinding
 import com.watchbridge.app.notify.WatchNotifier
 import com.watchbridge.app.service.WatchBridgeListenerService
@@ -90,6 +92,11 @@ class MainActivity : AppCompatActivity() {
         binding.switchOtt.isChecked = prefs.ottEnabled
         binding.switchOtt.setOnCheckedChangeListener { _, isChecked ->
             prefs.ottEnabled = isChecked
+        }
+
+        updateCustomOttSummary()
+        binding.btnManageOttApps.setOnClickListener {
+            showCustomOttAppPicker()
         }
 
         // Distance threshold slider
@@ -259,5 +266,100 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             postNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    private data class InstalledApp(val label: String, val packageName: String)
+
+    private fun loadSelectableOttApps(): List<InstalledApp> {
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val pm = packageManager
+        val resolved = pm.queryIntentActivities(intent, 0)
+        val seen = LinkedHashSet<String>()
+        val result = ArrayList<InstalledApp>()
+
+        for (info in resolved) {
+            val pkg = info.activityInfo?.packageName ?: continue
+            if (pkg == packageName) continue
+            if (pkg in SupportedApps.GOOGLE_MAPS_PACKAGES) continue
+            if (pkg in SupportedApps.OTT_CALL_APPS) continue
+            if (!seen.add(pkg)) continue
+            val label = try {
+                info.loadLabel(pm).toString().trim().ifBlank { pkg }
+            } catch (_: Exception) {
+                pkg
+            }
+            result.add(InstalledApp(label = label, packageName = pkg))
+        }
+
+        // Also keep any previously selected package visible even if launcher query didn't return it.
+        for (pkg in prefs.customOttPackages) {
+            if (!seen.add(pkg)) continue
+            val label = resolveInstalledAppLabel(pkg)
+            result.add(InstalledApp(label = label, packageName = pkg))
+        }
+
+        return result.sortedBy { it.label.lowercase() }
+    }
+
+    private fun resolveInstalledAppLabel(pkg: String): String {
+        return try {
+            val appInfo = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(appInfo).toString().trim().ifBlank { pkg }
+        } catch (_: Exception) {
+            pkg
+        }
+    }
+
+    private fun updateCustomOttSummary() {
+        val custom = prefs.customOttPackages
+        if (custom.isEmpty()) {
+            binding.tvCustomOttSummary.text = "Tự thêm: chưa chọn app nào"
+        } else {
+            val names = custom.map { resolveInstalledAppLabel(it) }.sortedBy { it.lowercase() }
+            binding.tvCustomOttSummary.text = "Đã tự thêm (${names.size}): ${names.joinToString(", ")}"
+        }
+    }
+
+    private fun showCustomOttAppPicker() {
+        val apps = loadSelectableOttApps()
+        if (apps.isEmpty()) {
+            Toast.makeText(this, "Không tìm thấy app nào khác để thêm", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val current = prefs.customOttPackages
+        val labels = apps.map { "${it.label}\n${it.packageName}" }.toTypedArray()
+        val checked = BooleanArray(apps.size) { idx -> apps[idx].packageName in current }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Chọn thêm app gọi OTT")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("Lưu") { _, _ ->
+                val selected = LinkedHashSet<String>()
+                for (i in apps.indices) {
+                    if (checked[i]) {
+                        selected.add(apps[i].packageName)
+                    }
+                }
+                prefs.customOttPackages = selected
+                updateCustomOttSummary()
+                val msg = if (selected.isEmpty()) {
+                    "Đã xóa danh sách app tự thêm"
+                } else {
+                    "Đã lưu ${selected.size} app OTT tự thêm"
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Bỏ chọn hết") { _, _ ->
+                prefs.customOttPackages = emptySet()
+                updateCustomOttSummary()
+                Toast.makeText(this, "Đã bỏ chọn hết app tự thêm", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
     }
 }

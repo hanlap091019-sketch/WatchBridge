@@ -263,6 +263,25 @@
                         android:layout_height="wrap_content" />
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/tvCustomOttSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Tự thêm: chưa chọn app nào"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnManageOttApps"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Chọn thêm app OTT (WhatsApp, Viber…)"
+                    android:textSize="12sp"
+                    app:cornerRadius="10dp" />
+
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"

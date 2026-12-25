@@ -104,7 +104,7 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
         when {
             pkg in SupportedApps.GOOGLE_MAPS_PACKAGES -> handleGoogleMaps(statusBarNotification, forceEmit = false)
-            SupportedApps.OTT_CALL_APPS.containsKey(pkg) -> handleOttNotification(statusBarNotification)
+            isSupportedOttPackage(pkg) -> handleOttNotification(statusBarNotification)
         }
     }
 
@@ -125,7 +125,7 @@ class WatchBridgeListenerService : NotificationListenerService() {
                     navThrottle.reset()
                 }
             }
-            SupportedApps.OTT_CALL_APPS.containsKey(pkg) -> {
+            isSupportedOttPackage(pkg) -> {
                 if (activeCalls.remove(statusBarNotification.key) != null && activeCalls.isEmpty()) {
                     stopCallLoop()
                 }
@@ -365,10 +365,25 @@ class WatchBridgeListenerService : NotificationListenerService() {
         }
     }
 
+    private fun isSupportedOttPackage(pkg: String): Boolean {
+        return SupportedApps.OTT_CALL_APPS.containsKey(pkg) || pkg in prefs.customOttPackages
+    }
+
+    private fun resolveOttAppLabel(pkg: String): String? {
+        SupportedApps.OTT_CALL_APPS[pkg]?.let { return it }
+        if (pkg !in prefs.customOttPackages) return null
+        return try {
+            val appInfo = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(appInfo).toString().takeIf { it.isNotBlank() } ?: pkg
+        } catch (_: Exception) {
+            pkg
+        }
+    }
+
     private fun handleOttNotification(sbn: StatusBarNotification) {
         if (!prefs.ottEnabled) return
 
-        val appLabel = SupportedApps.OTT_CALL_APPS[sbn.packageName] ?: return
+        val appLabel = resolveOttAppLabel(sbn.packageName) ?: return
         val notification = sbn.notification ?: return
         val extras = notification.extras ?: return
 

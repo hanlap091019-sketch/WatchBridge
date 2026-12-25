@@ -42,6 +42,14 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_LAST_MAPS_DEBUG, "").orEmpty()
         set(value) = sp.edit().putString(KEY_LAST_MAPS_DEBUG, value).apply()
 
+    var customOttPackages: Set<String>
+        get() = sp.getStringSet(KEY_CUSTOM_OTT_PACKAGES, emptySet())
+            ?.toSet()
+            .orEmpty()
+        set(value) = sp.edit()
+            .putStringSet(KEY_CUSTOM_OTT_PACKAGES, HashSet(value))
+            .apply()
+
     fun registerOnChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         sp.registerOnSharedPreferenceChangeListener(listener)
     }
@@ -59,6 +67,7 @@ class Prefs(context: Context) {
         private const val KEY_COOLDOWN_SECONDS = "cooldown_seconds"
         private const val KEY_CALL_REPEAT_SECONDS = "call_repeat_seconds"
         const val KEY_LAST_MAPS_DEBUG = "last_maps_debug"
+        private const val KEY_CUSTOM_OTT_PACKAGES = "custom_ott_packages"
 
         const val DEFAULT_DISTANCE_THRESHOLD_M = 100
         const val MIN_DISTANCE_THRESHOLD_M = 20
