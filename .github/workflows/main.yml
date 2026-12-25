@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout source
@@ -62,6 +64,10 @@ jobs:
           -PversionName=1.0.${{ github.run_number }}
           --no-daemon
 
+      - name: Prepare versioned APK file
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "WatchBridge-v1.0.${{ github.run_number }}.apk"
+
       - name: Upload fixed keystore (first run only)
         if: steps.keystore.outputs.generated == 'true'
         uses: actions/upload-artifact@v4
@@ -74,5 +80,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WatchBridge-v1.0.${{ github.run_number }}-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: WatchBridge-v1.0.${{ github.run_number }}.apk
           retention-days: 30
+
+      - name: Publish GitHub Release with direct APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: WatchBridge v1.0.${{ github.run_number }}
+          make_latest: true
+          generate_release_notes: true
+          files: WatchBridge-v1.0.${{ github.run_number }}.apk
