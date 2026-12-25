@@ -42,6 +42,14 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_LAST_MAPS_DEBUG, "").orEmpty()
         set(value) = sp.edit().putString(KEY_LAST_MAPS_DEBUG, value).apply()
 
+    fun registerOnChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        sp.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterOnChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        sp.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
     companion object {
         private const val PREFS_NAME = "watchbridge_prefs"
         private const val KEY_MAPS_ENABLED = "maps_enabled"
@@ -50,7 +58,7 @@ class Prefs(context: Context) {
         private const val KEY_DISTANCE_THRESHOLD = "distance_threshold_m"
         private const val KEY_COOLDOWN_SECONDS = "cooldown_seconds"
         private const val KEY_CALL_REPEAT_SECONDS = "call_repeat_seconds"
-        private const val KEY_LAST_MAPS_DEBUG = "last_maps_debug"
+        const val KEY_LAST_MAPS_DEBUG = "last_maps_debug"
 
         const val DEFAULT_DISTANCE_THRESHOLD_M = 100
         const val MIN_DISTANCE_THRESHOLD_M = 20

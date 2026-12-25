@@ -3,6 +3,7 @@ package com.watchbridge.app.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +25,12 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: Prefs
+
+    private val prefsChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Prefs.KEY_LAST_MAPS_DEBUG) {
+            runOnUiThread { updateLastDebugView() }
+        }
+    }
 
     private val postNotificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -48,8 +55,21 @@ class MainActivity : AppCompatActivity() {
         refreshStatuses()
     }
 
+    override fun onStart() {
+        super.onStart()
+        prefs.registerOnChangeListener(prefsChangeListener)
+    }
+
+    override fun onStop() {
+        prefs.unregisterOnChangeListener(prefsChangeListener)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (WatchBridgeListenerService.isListenerEnabled(this) && !WatchBridgeListenerService.isConnected) {
+            WatchBridgeListenerService.requestRebindSafe(this)
+        }
         refreshStatuses()
     }
 
@@ -98,6 +118,11 @@ class MainActivity : AppCompatActivity() {
         // Test buttons
         binding.btnTestNav.setOnClickListener {
             if (!ensurePostPermissionOrPrompt()) return@setOnClickListener
+            val blocker = WatchNotifier.diagnosePosting(this, WatchNotifier.CHANNEL_NAV)
+            if (blocker != null) {
+                Toast.makeText(this, blocker, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             val useText = prefs.useTextDirections
             val sent = WatchNotifier.sendTestNav(this, useText = useText)
             val msg = when {
@@ -114,6 +139,23 @@ class MainActivity : AppCompatActivity() {
             val msg = if (sent) "Đã gửi cuộc gọi mẫu Zalo" else "Không gửi được thông báo"
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
+
+        binding.btnScanMaps.setOnClickListener {
+            if (!WatchBridgeListenerService.isListenerEnabled(this)) {
+                Toast.makeText(this, "Hãy bật quyền đọc thông báo trước", Toast.LENGTH_SHORT).show()
+                openNotificationListenerSettings()
+                return@setOnClickListener
+            }
+            if (!WatchBridgeListenerService.isConnected) {
+                WatchBridgeListenerService.requestRebindSafe(this)
+                Toast.makeText(this, "Service đang kết nối lại, thử lại sau 2 giây", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val found = WatchBridgeListenerService.triggerActiveMapsScan(forceEmit = true)
+            updateLastDebugView()
+            val msg = if (found) "Đã quét & xử lý thông báo Maps" else "Chưa thấy thông báo chỉ đường Maps"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun updateThresholdLabel(meters: Int) {
@@ -122,14 +164,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshStatuses() {
         val listenerEnabled = WatchBridgeListenerService.isListenerEnabled(this)
-        if (listenerEnabled) {
-            binding.tvListenerStatus.text = getString(R.string.status_listener_on)
-            binding.tvListenerStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
-            binding.tvListenerStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_ok_bg))
-        } else {
-            binding.tvListenerStatus.text = getString(R.string.status_listener_off)
-            binding.tvListenerStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
-            binding.tvListenerStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_warn_bg))
+        val listenerConnected = WatchBridgeListenerService.isConnected
+        when {
+            listenerEnabled && listenerConnected -> {
+                binding.tvListenerStatus.text = getString(R.string.status_listener_on)
+                binding.tvListenerStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+                binding.tvListenerStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_ok_bg))
+            }
+            listenerEnabled -> {
+                binding.tvListenerStatus.text = "Đọc thông báo: Đã bật (đang nối…)"
+                binding.tvListenerStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+                binding.tvListenerStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_warn_bg))
+            }
+            else -> {
+                binding.tvListenerStatus.text = getString(R.string.status_listener_off)
+                binding.tvListenerStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+                binding.tvListenerStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_warn_bg))
+            }
         }
 
         val ignoringBattery = isIgnoringBatteryOptimizations()
@@ -147,11 +198,21 @@ class MainActivity : AppCompatActivity() {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !WatchNotifier.hasPostPermission(this)
         binding.btnPostNotificationPermission.visibility = if (needsPostPermission) View.VISIBLE else View.GONE
 
+        updateLastDebugView()
+    }
+
+    private fun updateLastDebugView() {
         val lastDebug = prefs.lastMapsDebug
-        binding.tvLastMapsDebug.text = if (lastDebug.isNotBlank()) {
-            lastDebug
-        } else {
-            "Chưa bắt được thông báo Maps nào"
+        val blocker = WatchNotifier.diagnosePosting(this, WatchNotifier.CHANNEL_NAV)
+        binding.tvLastMapsDebug.text = buildString {
+            if (blocker != null) {
+                append("⚠ ").append(blocker).append("\n")
+            }
+            if (lastDebug.isNotBlank()) {
+                append(lastDebug)
+            } else {
+                append("Chưa bắt được thông báo Maps nào")
+            }
         }
     }
 

@@ -23,8 +23,21 @@ object WatchNotifier {
     const val CHANNEL_NAV = "watchbridge_nav"
     const val CHANNEL_CALL = "watchbridge_call"
 
-    private const val NAV_NOTIFICATION_ID = 4101
-    private const val CALL_NOTIFICATION_ID = 4201
+    private const val NAV_NOTIFICATION_BASE_ID = 4100
+    private const val CALL_NOTIFICATION_BASE_ID = 4200
+    private const val ID_RING_SIZE = 5
+
+    @Volatile
+    private var navSequence = 0
+
+    @Volatile
+    private var callSequence = 0
+
+    @Volatile
+    private var lastNavNotificationId: Int? = null
+
+    @Volatile
+    private var lastCallNotificationId: Int? = null
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -66,16 +79,49 @@ object WatchNotifier {
         }
     }
 
+    /**
+     * Returns null when posting to [channelId] is allowed, or a Vietnamese reason string if blocked.
+     */
+    fun diagnosePosting(context: Context, channelId: String): String? {
+        if (!hasPostPermission(context)) {
+            return "Chưa cấp quyền POST_NOTIFICATIONS (Android 13+)"
+        }
+        val nmCompat = NotificationManagerCompat.from(context)
+        if (!nmCompat.areNotificationsEnabled()) {
+            return "Thông báo của WatchBridge đang bị TẮT trong Cài đặt"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ensureChannels(context)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = manager.getNotificationChannel(channelId)
+            if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {
+                return "Kênh thông báo '$channelId' đang bị tắt"
+            }
+        }
+        return null
+    }
+
     fun postNav(context: Context, shortLine: String, title: String = "Chỉ đường"): Boolean {
-        if (!hasPostPermission(context)) return false
+        return postNavWithResult(context, shortLine, title) == null
+    }
+
+    /**
+     * Posts a nav notification. Returns null on success or a Vietnamese error message on failure.
+     */
+    fun postNavWithResult(context: Context, shortLine: String, title: String = "Chỉ đường"): String? {
+        val blocker = diagnosePosting(context, CHANNEL_NAV)
+        if (blocker != null) return blocker
         ensureChannels(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_NAV)
             .setSmallIcon(R.drawable.ic_stat_nav)
             .setContentTitle(title)
             .setContentText(shortLine)
+            .setTicker(shortLine)
             .setStyle(NotificationCompat.BigTextStyle().bigText(shortLine))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // CATEGORY_MESSAGE helps Huawei Health / Haylou Fun treat this as a pushable message.
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setOngoing(false)
@@ -86,11 +132,18 @@ object WatchNotifier {
             .setContentIntent(openAppIntent(context, 100))
             .build()
 
-        return emitFresh(context, NAV_NOTIFICATION_ID, notification)
+        val nextId = NAV_NOTIFICATION_BASE_ID + 1 + (navSequence++ % ID_RING_SIZE)
+        val prevId = lastNavNotificationId
+        val ok = emitFresh(context, nextId, prevId, notification)
+        if (ok) {
+            lastNavNotificationId = nextId
+            return null
+        }
+        return "Lỗi SecurityException khi gọi notify()"
     }
 
     fun postCall(context: Context, appLabel: String, callerText: String): Boolean {
-        if (!hasPostPermission(context)) return false
+        if (diagnosePosting(context, CHANNEL_CALL) != null) return false
         ensureChannels(context)
 
         val title = "Cuộc gọi $appLabel"
@@ -100,8 +153,11 @@ object WatchNotifier {
             .setSmallIcon(R.drawable.ic_stat_call)
             .setContentTitle(title)
             .setContentText(body)
+            .setTicker("$title: $body")
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setOngoing(false)
             .setAutoCancel(true)
@@ -111,15 +167,29 @@ object WatchNotifier {
             .setContentIntent(openAppIntent(context, 200))
             .build()
 
-        return emitFresh(context, CALL_NOTIFICATION_ID, notification)
+        val nextId = CALL_NOTIFICATION_BASE_ID + 1 + (callSequence++ % ID_RING_SIZE)
+        val prevId = lastCallNotificationId
+        val ok = emitFresh(context, nextId, prevId, notification)
+        if (ok) {
+            lastCallNotificationId = nextId
+        }
+        return ok
     }
 
     fun cancelNav(context: Context) {
-        NotificationManagerCompat.from(context).cancel(NAV_NOTIFICATION_ID)
+        val nm = NotificationManagerCompat.from(context)
+        for (i in 1..ID_RING_SIZE) {
+            nm.cancel(NAV_NOTIFICATION_BASE_ID + i)
+        }
+        lastNavNotificationId = null
     }
 
     fun cancelCall(context: Context) {
-        NotificationManagerCompat.from(context).cancel(CALL_NOTIFICATION_ID)
+        val nm = NotificationManagerCompat.from(context)
+        for (i in 1..ID_RING_SIZE) {
+            nm.cancel(CALL_NOTIFICATION_BASE_ID + i)
+        }
+        lastCallNotificationId = null
     }
 
     fun sendTestNav(context: Context, useText: Boolean = false): Boolean {
@@ -137,14 +207,18 @@ object WatchNotifier {
 
     private fun emitFresh(
         context: Context,
-        notificationId: Int,
+        newId: Int,
+        previousId: Int?,
         notification: android.app.Notification
     ): Boolean {
         return try {
             val nm = NotificationManagerCompat.from(context)
-            // Cancel then repost so watch companion apps reliably detect a brand-new alert.
-            nm.cancel(notificationId)
-            nm.notify(notificationId, notification)
+            // Post with a fresh ID first, then cancel the previous ID so Android / watch
+            // companion apps never coalesce cancel+notify on the same notification ID.
+            nm.notify(newId, notification)
+            if (previousId != null && previousId != newId) {
+                nm.cancel(previousId)
+            }
             true
         } catch (_: SecurityException) {
             false

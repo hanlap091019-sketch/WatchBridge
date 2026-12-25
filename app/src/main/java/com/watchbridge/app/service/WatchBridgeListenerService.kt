@@ -3,22 +3,31 @@ package com.watchbridge.app.service
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import android.widget.TextView
 import com.watchbridge.app.data.Prefs
 import com.watchbridge.app.data.SupportedApps
 import com.watchbridge.app.logic.NavThrottleEngine
 import com.watchbridge.app.notify.WatchNotifier
 import com.watchbridge.app.parser.MapsNotificationParser
+import java.lang.ref.WeakReference
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 class WatchBridgeListenerService : NotificationListenerService() {
 
-    private lateinit var prefs: Prefs
+    private val prefs: Prefs by lazy { Prefs(this) }
     private val navThrottle = NavThrottleEngine()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -61,8 +70,22 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
-        prefs = Prefs(this)
         WatchNotifier.ensureChannels(this)
+        instanceRef = WeakReference(this)
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        isConnected = true
+        instanceRef = WeakReference(this)
+        WatchNotifier.ensureChannels(this)
+        scanActiveMapsNotifications(forceEmit = false, reportIfMissing = false)
+    }
+
+    override fun onListenerDisconnected() {
+        isConnected = false
+        super.onListenerDisconnected()
+        requestRebindSafe(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -76,11 +99,11 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
         // Skip pure group summary containers for non-Maps apps.
         if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 &&
-            pkg != SupportedApps.GOOGLE_MAPS
+            pkg !in SupportedApps.GOOGLE_MAPS_PACKAGES
         ) return
 
         when {
-            pkg == SupportedApps.GOOGLE_MAPS -> handleGoogleMaps(notification)
+            pkg in SupportedApps.GOOGLE_MAPS_PACKAGES -> handleGoogleMaps(statusBarNotification, forceEmit = false)
             SupportedApps.OTT_CALL_APPS.containsKey(pkg) -> handleOttNotification(statusBarNotification)
         }
     }
@@ -90,8 +113,17 @@ class WatchBridgeListenerService : NotificationListenerService() {
         val pkg = statusBarNotification.packageName ?: return
 
         when {
-            pkg == SupportedApps.GOOGLE_MAPS -> {
-                navThrottle.reset()
+            pkg in SupportedApps.GOOGLE_MAPS_PACKAGES -> {
+                val notification = statusBarNotification.notification
+                val isOngoingOrNav = notification != null && (
+                    (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
+                        notification.category == Notification.CATEGORY_NAVIGATION
+                    )
+                val isGroupSummary = notification != null &&
+                    (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+                if (isOngoingOrNav && !isGroupSummary) {
+                    navThrottle.reset()
+                }
             }
             SupportedApps.OTT_CALL_APPS.containsKey(pkg) -> {
                 if (activeCalls.remove(statusBarNotification.key) != null && activeCalls.isEmpty()) {
@@ -102,65 +134,234 @@ class WatchBridgeListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        isConnected = false
+        if (instanceRef?.get() === this) {
+            instanceRef = null
+        }
         stopCallLoop()
         super.onDestroy()
     }
 
-    private fun handleGoogleMaps(notification: Notification) {
-        if (!prefs.mapsEnabled) return
+    private fun scanActiveMapsNotifications(forceEmit: Boolean, reportIfMissing: Boolean): Boolean {
+        val activeList = try {
+            activeNotifications
+        } catch (e: SecurityException) {
+            if (reportIfMissing) {
+                prefs.lastMapsDebug = "[${nowTime()}] Không đọc được activeNotifications: ${e.message}"
+            }
+            return false
+        } ?: return false
+
+        val mapsNotifications = activeList.filter { it.packageName in SupportedApps.GOOGLE_MAPS_PACKAGES }
+        if (mapsNotifications.isEmpty()) {
+            if (reportIfMissing) {
+                prefs.lastMapsDebug = "[${nowTime()}] Không có thông báo Google Maps nào đang chạy"
+            }
+            return false
+        }
+
+        // Process non-summary navigation notifications first.
+        val sorted = mapsNotifications.sortedBy { sbn ->
+            val n = sbn.notification
+            val isSummary = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+            val isNav = n.category == Notification.CATEGORY_NAVIGATION
+            when {
+                !isSummary && isNav -> 0
+                !isSummary -> 1
+                else -> 2
+            }
+        }
+
+        var foundAny = false
+        for (sbn in sorted) {
+            if (handleGoogleMaps(sbn, forceEmit = forceEmit)) {
+                foundAny = true
+            }
+        }
+        return foundAny
+    }
+
+    private fun handleGoogleMaps(sbn: StatusBarNotification, forceEmit: Boolean): Boolean {
+        val notification = sbn.notification ?: return false
+        val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+        val isSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+        val category = notification.category.orEmpty()
+
+        if (!prefs.mapsEnabled) {
+            prefs.lastMapsDebug = "[${nowTime()}] Bỏ qua: Công tắc Google Maps đang TẮT"
+            return false
+        }
 
         // NOTE: Intentionally DO NOT skip FLAG_ONGOING_EVENT because Maps navigation
         // notifications are pinned/ongoing.
-        val extras = notification.extras ?: return
-        val title = (extras.getCharSequence(Notification.EXTRA_TITLE_BIG)
-            ?: extras.getCharSequence(Notification.EXTRA_TITLE))
-            ?.toString()?.trim().orEmpty()
+        val extras = notification.extras
 
-        val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+        val titleBig = extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.trim().orEmpty()
+        val titleRegular = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val title = listOf(titleRegular, titleBig).firstOrNull { it.isNotBlank() }.orEmpty()
+
+        val textRegular = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val textLinesList = extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.mapNotNull { it?.toString()?.trim() }
             ?.filter { it.isNotBlank() }
-            ?.joinToString(" · ")
             .orEmpty()
 
-        val text = listOf(
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
-            textLines.takeIf { it.isNotBlank() }
-        ).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+        val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        val infoText = extras?.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()?.trim().orEmpty()
+        val summaryText = extras?.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString()?.trim().orEmpty()
+        val ticker = notification.tickerText?.toString()?.trim().orEmpty()
 
-        val subText = listOf(
-            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString(),
-            notification.tickerText?.toString()
-        ).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+        // Extract text from custom RemoteViews (Google Maps often renders turn-by-turn text there).
+        val remoteTexts = extractRemoteViewTexts(sbn.packageName, notification)
 
-        val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
-        val instruction = MapsNotificationParser.parse(title, text, subText)
+        // Do NOT drop EXTRA_BIG_TEXT or EXTRA_TEXT_LINES just because EXTRA_TEXT is non-blank!
+        val primaryText = listOf(textRegular, bigText, textLinesList.joinToString(" · "))
+            .firstOrNull { it.isNotBlank() }
+            .orEmpty()
+
+        val primarySub = listOf(subText, infoText, summaryText, ticker)
+            .firstOrNull { it.isNotBlank() }
+            .orEmpty()
+
+        val extraCandidates = buildList {
+            if (titleBig.isNotBlank() && titleBig != title) add(titleBig)
+            if (bigText.isNotBlank() && bigText != primaryText) add(bigText)
+            addAll(textLinesList)
+            if (infoText.isNotBlank()) add(infoText)
+            if (summaryText.isNotBlank()) add(summaryText)
+            if (ticker.isNotBlank()) add(ticker)
+            addAll(remoteTexts)
+        }.distinct()
+
+        val hasAnyContent = listOf(title, primaryText, primarySub).any { it.isNotBlank() } ||
+            extraCandidates.isNotEmpty()
+
+        val instruction = MapsNotificationParser.parse(
+            title = title,
+            text = primaryText,
+            subText = primarySub,
+            extraCandidates = extraCandidates
+        )
+
+        val rvSummary = if (remoteTexts.isNotEmpty()) {
+            " | RV=${remoteTexts.take(4).joinToString("/")}"
+        } else {
+            ""
+        }
+        val rawSummary = "T='$title' | X='$primaryText' | B='$bigText' | S='$primarySub'$rvSummary" +
+            " (cat=$category, ongoing=$isOngoing, sum=$isSummary)"
 
         if (instruction == null) {
-            prefs.lastMapsDebug = "Bỏ qua (ongoing=$isOngoing): T='$title' | X='$text' | S='$subText'"
-            return
+            // Avoid letting an empty group-summary notification overwrite a useful previous log.
+            if (!(isSummary && !hasAnyContent && prefs.lastMapsDebug.isNotBlank())) {
+                prefs.lastMapsDebug = "[${nowTime()}] Bỏ qua: $rawSummary"
+            }
+            return false
         }
 
         val formatted = instruction.toShortWatchText(useText = prefs.useTextDirections)
-        val shouldSend = navThrottle.shouldEmit(
+        val shouldSend = forceEmit || navThrottle.shouldEmit(
             instruction = instruction,
             distanceThresholdMeters = prefs.distanceThresholdMeters,
             cooldownSeconds = prefs.cooldownSeconds
         )
 
-        prefs.lastMapsDebug = if (shouldSend) {
-            "Đã gửi: $formatted\nGốc: T='$title' | X='$text'"
-        } else {
-            "Chặn spam: $formatted\nGốc: T='$title' | X='$text'"
+        if (!shouldSend) {
+            prefs.lastMapsDebug = "[${nowTime()}] Chặn spam: $formatted\nGốc: $rawSummary"
+            return true
         }
 
-        if (shouldSend) {
-            WatchNotifier.postNav(
-                context = this,
-                shortLine = formatted
+        val errorReason = WatchNotifier.postNavWithResult(
+            context = this,
+            shortLine = formatted
+        )
+
+        prefs.lastMapsDebug = if (errorReason == null) {
+            "[${nowTime()}] Đã gửi: $formatted\nGốc: $rawSummary"
+        } else {
+            "[${nowTime()}] LỖI GỬI ($errorReason): $formatted\nGốc: $rawSummary"
+        }
+        return true
+    }
+
+    private fun extractRemoteViewTexts(sourcePkg: String, notification: Notification): List<String> {
+        val views = listOfNotNull(
+            notification.bigContentView,
+            notification.contentView
+        )
+        if (views.isEmpty()) return emptyList()
+
+        val collected = LinkedHashSet<String>()
+        for (rv in views) {
+            collectTextsByInflating(sourcePkg, rv, collected)
+            if (collected.isEmpty()) {
+                collectTextsByReflection(rv, collected)
+            }
+        }
+        return collected.toList().take(12)
+    }
+
+    private fun collectTextsByInflating(
+        sourcePkg: String,
+        remoteViews: RemoteViews,
+        out: MutableSet<String>
+    ) {
+        try {
+            val remoteContext = createPackageContext(
+                sourcePkg,
+                Context.CONTEXT_IGNORE_SECURITY
             )
+            val parent = FrameLayout(remoteContext)
+            val root = remoteViews.apply(remoteContext, parent)
+            walkViewTreeForText(root, out)
+        } catch (_: Throwable) {
+            // Fall back to reflection below.
+        }
+    }
+
+    private fun walkViewTreeForText(view: View, out: MutableSet<String>) {
+        if (view is TextView) {
+            val text = view.text?.toString()?.trim()
+            if (!text.isNullOrBlank() && text.length >= 2) {
+                out.add(text)
+            }
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                walkViewTreeForText(view.getChildAt(i), out)
+            }
+        }
+    }
+
+    private fun collectTextsByReflection(remoteViews: RemoteViews, out: MutableSet<String>) {
+        try {
+            val actionsField = RemoteViews::class.java.getDeclaredField("mActions").apply {
+                isAccessible = true
+            }
+            @Suppress("UNCHECKED_CAST")
+            val actions = actionsField.get(remoteViews) as? ArrayList<Any> ?: return
+            for (action in actions) {
+                val actionClass = action.javaClass
+                val methodField = try {
+                    actionClass.getDeclaredField("methodName").apply { isAccessible = true }
+                } catch (_: NoSuchFieldException) {
+                    null
+                }
+                val methodName = methodField?.get(action) as? String ?: continue
+                if (methodName == "setText" || methodName == "setContentDescription") {
+                    val valueField = try {
+                        actionClass.getDeclaredField("value").apply { isAccessible = true }
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                    val value = valueField?.get(action)?.toString()?.trim()
+                    if (!value.isNullOrBlank() && value.length >= 2) {
+                        out.add(value)
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            // Reflection may be blocked on some Android versions; ignore gracefully.
         }
     }
 
@@ -250,7 +451,17 @@ class WatchBridgeListenerService : NotificationListenerService() {
         }
     }
 
+    private fun nowTime(): String {
+        return SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+    }
+
     companion object {
+        @Volatile
+        var isConnected: Boolean = false
+            private set
+
+        private var instanceRef: WeakReference<WatchBridgeListenerService>? = null
+
         private val INCOMING_CALL_KEYWORDS = listOf(
             "cuộc gọi đến",
             "cuộc gọi âm thanh",
@@ -287,6 +498,25 @@ class WatchBridgeListenerService : NotificationListenerService() {
             ) ?: return false
             val expected = ComponentName(context, WatchBridgeListenerService::class.java).flattenToString()
             return flat.split(":").any { it.equals(expected, ignoreCase = true) }
+        }
+
+        fun requestRebindSafe(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+            if (!isListenerEnabled(context)) return
+            try {
+                requestRebind(ComponentName(context, WatchBridgeListenerService::class.java))
+            } catch (_: Throwable) {
+                // Ignore OEM-specific rebind issues.
+            }
+        }
+
+        /**
+         * Triggers an immediate scan of active Google Maps notifications if the listener is connected.
+         * Returns true if at least one active Maps notification was found and processed.
+         */
+        fun triggerActiveMapsScan(forceEmit: Boolean = true): Boolean {
+            val service = instanceRef?.get() ?: return false
+            return service.scanActiveMapsNotifications(forceEmit = forceEmit, reportIfMissing = true)
         }
     }
 }

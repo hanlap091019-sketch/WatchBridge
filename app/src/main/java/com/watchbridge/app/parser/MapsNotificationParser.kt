@@ -10,41 +10,52 @@ import kotlin.math.roundToInt
 object MapsNotificationParser {
 
     private val DISTANCE_REGEX = Regex(
-        """(\d+(?:[.,]\d+)?)\s*(km|kilômét|kilomet|m|mét|met|mi|mile|miles|yd|yard|yards|ft|foot|feet)\b""",
+        """(\d+(?:[.,]\d+)?)\s*(km|kilômét|kilomet|m|mét|met|mi|mile|miles|yd|yard|yards|ft|foot|feet)(?![a-zA-ZÀ-ỹ])""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val ETA_LINE_REGEX = Regex(
+        """\b\d+\s*(phút|giờ|min|mins|hr|hrs)\b""",
         RegexOption.IGNORE_CASE
     )
 
     // Order matters: check more specific phrases before generic ones.
     private val U_TURN_PATTERNS = listOf(
-        "quay đầu", "vòng ngược lại", "u-turn", "u turn", "uturn"
+        "quay đầu", "quay xe", "vòng ngược lại", "đảo chiều", "u-turn", "u turn", "uturn"
     )
     private val SLIGHT_LEFT_PATTERNS = listOf(
         "chếch sang trái", "chếch trái", "nhẹ sang trái", "đi về bên trái", "giữ làn trái",
-        "bám trái", "slight left", "bear left", "keep left"
+        "giữ bên trái", "bám trái", "slight left", "bear left", "keep left"
     )
     private val SLIGHT_RIGHT_PATTERNS = listOf(
         "chếch sang phải", "chếch phải", "nhẹ sang phải", "đi về bên phải", "giữ làn phải",
-        "bám phải", "slight right", "bear right", "keep right"
+        "giữ bên phải", "bám phải", "slight right", "bear right", "keep right"
     )
     private val LEFT_PATTERNS = listOf(
-        "rẽ trái", "ngoặt trái", "sang trái", "bên trái", "turn left", "sharp left", "exit left"
+        "rẽ trái", "quẹo trái", "ngoặt trái", "cua trái", "sang trái", "bên trái",
+        "turn left", "sharp left", "exit left"
     )
     private val RIGHT_PATTERNS = listOf(
-        "rẽ phải", "ngoặt phải", "sang phải", "bên phải", "turn right", "sharp right", "exit right"
+        "rẽ phải", "quẹo phải", "ngoặt phải", "cua phải", "sang phải", "bên phải",
+        "turn right", "sharp right", "exit right"
     )
     private val STRAIGHT_PATTERNS = listOf(
-        "đi thẳng", "tiếp tục", "đi tiếp", "vòng xuyến", "lối ra", "hướng về", "head ", "continue",
-        "go straight", "straight", "proceed", "roundabout", "take exit"
+        "đi thẳng", "tiếp tục", "đi tiếp", "vòng xuyến", "vòng xoay", "đi vào vòng",
+        "ra khỏi vòng", "nhập vào", "lối ra", "hướng về", "về hướng", "điểm đến",
+        "đã đến", "tới nơi", "head ", "continue", "go straight", "keep straight",
+        "straight", "proceed", "roundabout", "take exit", "merge", "arrived", "destination"
     )
 
     private val IGNORE_PATTERNS = listOf(
         "đang tính đường", "đang tìm đường", "calculating route", "searching for gps",
-        "hãy đánh giá", "rate this", "chia sẻ ảnh", "share a photo", "kết nối với"
+        "hãy đánh giá", "rate this", "chia sẻ ảnh", "share a photo"
     )
 
     private val STRIP_BEFORE_STREET = listOf(
         Regex("""^.*?\bvào\s+đường\s+""", RegexOption.IGNORE_CASE),
         Regex("""^.*?\bvào\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\btại\s+đường\s+""", RegexOption.IGNORE_CASE),
+        Regex("""^.*?\btại\s+""", RegexOption.IGNORE_CASE),
         Regex("""^.*?\bhướng\s+về\s+phía\s+""", RegexOption.IGNORE_CASE),
         Regex("""^.*?\bhướng\s+về\s+""", RegexOption.IGNORE_CASE),
         Regex("""^.*?\btowards?\s+""", RegexOption.IGNORE_CASE),
@@ -62,28 +73,55 @@ object MapsNotificationParser {
     )
 
     fun parse(title: String?, text: String?, subText: String? = null): NavInstruction? {
+        return parse(
+            title = title,
+            text = text,
+            subText = subText,
+            extraCandidates = emptyList()
+        )
+    }
+
+    fun parse(
+        title: String?,
+        text: String?,
+        subText: String? = null,
+        extraCandidates: List<String> = emptyList()
+    ): NavInstruction? {
         val cleanTitle = normalizeSpaces(title)
         val cleanText = normalizeSpaces(text)
         val cleanSub = normalizeSpaces(subText)
-
-        val combined = listOf(cleanTitle, cleanText, cleanSub)
+        val cleanExtras = extraCandidates
+            .map { normalizeSpaces(it) }
             .filter { it.isNotBlank() }
-            .joinToString(" · ")
-        if (combined.isBlank()) return null
+            .distinct()
 
+        val primaryParts = listOf(cleanTitle, cleanText, cleanSub)
+            .filter { it.isNotBlank() }
+            .distinct()
+
+        val allParts = (primaryParts + cleanExtras).distinct()
+        if (allParts.isEmpty()) return null
+
+        val combined = allParts.joinToString(" · ")
         val lower = combined.lowercase(Locale.ROOT)
         if (IGNORE_PATTERNS.any { lower.contains(it) }) return null
 
-        val distanceMatch = extractDistance(combined)
+        // Prefer non-ETA lines (like "200 m" or "Rẽ phải vào...") when extracting distance.
+        val nonEtaParts = allParts.filterNot { isEtaSummaryLine(it) }
+        val distanceSource = (nonEtaParts + allParts).firstOrNull { extractDistance(it) != null }
+        val distanceMatch = distanceSource?.let { extractDistance(it) }
         val arrowMatch = detectDirection(lower)
 
-        // Require at least a recognized maneuver or a distance so we skip generic Maps notifications.
-        if (arrowMatch == null && distanceMatch == null) {
+        // Require at least a recognized maneuver or a non-ETA distance so we skip generic Maps notifications.
+        val hasNonEtaDistance = nonEtaParts.any { extractDistance(it) != null }
+        if (arrowMatch == null && !hasNonEtaDistance) {
             return null
         }
 
         val arrow = arrowMatch ?: DirectionArrow.STRAIGHT
-        val street = extractStreet(cleanTitle, cleanText)
+        val street = extractStreetFromCandidates(
+            listOf(cleanText, cleanTitle) + cleanExtras.filterNot { isEtaSummaryLine(it) }
+        )
 
         return NavInstruction(
             arrow = arrow,
@@ -91,6 +129,11 @@ object MapsNotificationParser {
             distanceText = distanceMatch?.second,
             street = street
         )
+    }
+
+    private fun isEtaSummaryLine(line: String): Boolean {
+        return ETA_LINE_REGEX.containsMatchIn(line) &&
+            detectDirection(line.lowercase(Locale.ROOT)) == null
     }
 
     private fun normalizeSpaces(input: String?): String {
@@ -148,10 +191,27 @@ object MapsNotificationParser {
     }
 
     internal fun extractStreet(title: String, text: String): String {
+        return extractStreetFromCandidates(listOf(text, title))
+    }
+
+    private val GENERIC_LABELS = setOf(
+        "google maps", "google maps go", "maps",
+        "đang chỉ đường", "chỉ đường", "đang dẫn đường", "dẫn đường",
+        "navigating", "navigation", "directions", "in navigation"
+    )
+
+    internal fun extractStreetFromCandidates(rawCandidates: List<String>): String {
         // In Google Maps, text usually carries the maneuver + street ("Rẽ phải vào Đường Lê Lợi"),
         // while title often carries the distance or maneuver ("200 m").
-        val candidates = listOf(text, title).filter { it.isNotBlank() }
+        val candidates = rawCandidates
+            .map { normalizeSpaces(it) }
+            .filter { it.isNotBlank() }
+            .filterNot { it.lowercase(Locale.ROOT) in GENERIC_LABELS }
+            .distinct()
 
+        // Pass 1: prefer candidates with explicit transition prepositions ("vào", "onto", "trên", ...).
+        // Pass 2: accept any remaining candidate after stripping distance & leading maneuver.
+        var fallbackStreet = ""
         for (candidate in candidates) {
             var cleaned = candidate
                 .replace(DISTANCE_REGEX, "")
@@ -186,11 +246,16 @@ object MapsNotificationParser {
                 .substringBefore(" (")
                 .trim(' ', '-', '–', ',', ':', '.')
 
-            if (cleaned.length >= 2) {
-                return cleaned
+            if (cleaned.length >= 2 && cleaned.lowercase(Locale.ROOT) !in GENERIC_LABELS) {
+                if (strippedByPreposition) {
+                    return cleaned
+                }
+                if (fallbackStreet.isEmpty()) {
+                    fallbackStreet = cleaned
+                }
             }
         }
-        return ""
+        return fallbackStreet
     }
 
     private fun stripLeadingManeuver(input: String): String {

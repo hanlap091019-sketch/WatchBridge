@@ -99,4 +99,45 @@ class WatchBridgeLogicTest {
         val turnNow = MapsNotificationParser.parse("360 m", "Rẽ phải vào Đường Lê Lợi")!!
         assertTrue(engine.shouldEmit(turnNow, distanceThresholdMeters = 100, cooldownSeconds = 5))
     }
+
+    @Test
+    fun parseFromRemoteViewsExtraCandidatesWhenPrimaryGeneric() {
+        val result = MapsNotificationParser.parse(
+            title = "Google Maps",
+            text = "Đang chỉ đường",
+            subText = "12 phút · 4,5 km · 15:40",
+            extraCandidates = listOf("300 m", "Quẹo phải vào Đường Cách Mạng Tháng 8")
+        )
+        assertNotNull(result)
+        assertEquals(DirectionArrow.RIGHT, result!!.arrow)
+        assertEquals(300, result.distanceMeters)
+        assertEquals("300m", result.distanceText)
+        assertTrue(result.street.contains("Cách Mạng Tháng 8"))
+    }
+
+    @Test
+    fun ignoreEtaOnlySummaryWithoutManeuver() {
+        val result = MapsNotificationParser.parse(
+            title = "Google Maps",
+            text = "15 phút (3,4 km) · 15:42"
+        )
+        assertNull(result)
+    }
+
+    @Test
+    fun parseRoundaboutAndArrivedInVietnamese() {
+        val roundabout = MapsNotificationParser.parse(
+            title = "100m",
+            text = "Đi vào vòng xoay ngã sáu Phù Đổng"
+        )
+        assertNotNull(roundabout)
+        assertEquals(DirectionArrow.STRAIGHT, roundabout!!.arrow)
+        assertEquals(100, roundabout.distanceMeters)
+
+        val arrived = MapsNotificationParser.parse(
+            title = "Đã đến nơi",
+            text = "Điểm đến ở bên phải"
+        )
+        assertNotNull(arrived)
+    }
 }
