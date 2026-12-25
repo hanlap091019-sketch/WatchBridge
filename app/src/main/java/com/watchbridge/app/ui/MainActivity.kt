@@ -330,7 +330,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val current = prefs.customOttPackages
-        val labels = apps.map { "${it.label}\n${it.packageName}" }.toTypedArray()
+        val labels = apps.map { it.label }.toTypedArray()
         val checked = BooleanArray(apps.size) { idx -> apps[idx].packageName in current }
 
         MaterialAlertDialogBuilder(this)
