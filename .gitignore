@@ -9,6 +9,10 @@ app/build/
 local.properties
 captures/
 
+# Keystores (keep signing keys in GitHub Secrets, never commit)
+*.keystore
+*.jks
+
 # OS files
 .DS_Store
 Thumbs.db
