@@ -98,9 +98,12 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
         val notification = statusBarNotification.notification ?: return
 
-        // Skip pure group summary containers for non-Maps apps.
+        // Skip pure group summary containers for non-Maps apps unless it looks like an active call.
+        val isCallLikeSummary = notification.category == Notification.CATEGORY_CALL ||
+            notification.fullScreenIntent != null
         if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 &&
-            pkg !in SupportedApps.GOOGLE_MAPS_PACKAGES
+            pkg !in SupportedApps.GOOGLE_MAPS_PACKAGES &&
+            !isCallLikeSummary
         ) return
 
         when {
@@ -391,14 +394,46 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
         val appLabel = resolveOttAppLabel(sbn.packageName) ?: return
         val notification = sbn.notification ?: return
-        val extras = notification.extras ?: return
+        val extras = notification.extras
 
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
-        val text = (extras.getCharSequence(Notification.EXTRA_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
-            ?.toString().orEmpty().trim()
+        val personName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                @Suppress("DEPRECATION")
+                (extras?.getParcelable<android.app.Person>(Notification.EXTRA_CALL_PERSON))?.name?.toString()
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            null
+        }
 
-        if (!isIncomingCall(notification, title, text)) {
+        val title = listOf(
+            extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString(),
+            personName
+        ).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+
+        val text = listOf(
+            extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+            extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+            notification.tickerText?.toString()
+        ).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+
+        val incoming = isIncomingCall(notification, title, text)
+        val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notification.channelId.orEmpty()
+        } else {
+            ""
+        }
+        val hasFsi = notification.fullScreenIntent != null
+
+        if (!incoming) {
+            // Only log call-ish notifications that were skipped so regular chat messages don't spam the log.
+            val combinedLower = "$title $text $channelId".lowercase(Locale.ROOT)
+            if (combinedLower.contains("call") || combinedLower.contains("gọi") || hasFsi) {
+                prefs.lastOttDebug = "[${nowTime()}] OTT skip $appLabel: T='$title' | X='$text' (cat=${notification.category}, ch=$channelId, fsi=$hasFsi)"
+            }
             return
         }
 
@@ -412,8 +447,9 @@ class WatchBridgeListenerService : NotificationListenerService() {
         )
 
         if (isNewCall) {
+            val sent = WatchNotifier.postCall(this, appLabel, callerText)
+            prefs.lastOttDebug = "[${nowTime()}] OTT ${if (sent) "OK" else "ERR"} $appLabel: $callerText (cat=${notification.category}, ch=$channelId, fsi=$hasFsi)"
             // Emit immediately on arrival, then repeat every 4 seconds until removed.
-            WatchNotifier.postCall(this, appLabel, callerText)
             startCallLoop()
         }
     }
@@ -421,7 +457,8 @@ class WatchBridgeListenerService : NotificationListenerService() {
     private fun isIncomingCall(notification: Notification, title: String, text: String): Boolean {
         val combinedLower = "$title $text".lowercase(Locale.ROOT)
 
-        // Filter out missed, ended, or outgoing call notifications.
+        // Filter out missed, ended, or outgoing call notifications using title/text only
+        // (never action labels, since an active incoming call has a "Decline"/"Từ chối" button).
         if (EXCLUDED_CALL_KEYWORDS.any { combinedLower.contains(it) }) {
             return false
         }
@@ -435,7 +472,25 @@ class WatchBridgeListenerService : NotificationListenerService() {
             return true
         }
 
+        if (notification.fullScreenIntent != null) {
+            return true
+        }
+
         if ((notification.flags and Notification.FLAG_INSISTENT) != 0) {
+            return true
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = notification.channelId.orEmpty().lowercase(Locale.ROOT)
+            if (CALL_CHANNEL_HINTS.any { ch.contains(it) }) {
+                return true
+            }
+        }
+
+        val actionTitles = notification.actions
+            ?.mapNotNull { it.title?.toString()?.lowercase(Locale.ROOT) }
+            .orEmpty()
+        if (actionTitles.any { act -> ANSWER_ACTION_KEYWORDS.any { act.contains(it) } }) {
             return true
         }
 
@@ -483,9 +538,27 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
         private var instanceRef: WeakReference<WatchBridgeListenerService>? = null
 
+        private val CALL_CHANNEL_HINTS = listOf(
+            "incoming_call",
+            "orca_call",
+            "voip_call",
+            "call_notification",
+            "ringing_call"
+        )
+
+        private val ANSWER_ACTION_KEYWORDS = listOf(
+            "trả lời",
+            "chấp nhận",
+            "nghe máy",
+            "answer",
+            "accept"
+        )
+
         private val INCOMING_CALL_KEYWORDS = listOf(
             "cuộc gọi đến",
             "cuộc gọi âm thanh",
+            "cuộc gọi thoại",
+            "cuộc gọi video",
             "đang gọi",
             "đang đổ chuông",
             "chạm để trả lời",
@@ -497,6 +570,7 @@ class WatchBridgeListenerService : NotificationListenerService() {
             "calling you",
             "voice call",
             "video call",
+            "call from",
             "tap to answer",
             "ringing"
         )
@@ -509,7 +583,11 @@ class WatchBridgeListenerService : NotificationListenerService() {
             "cuộc gọi đi",
             "outgoing call",
             "từ chối",
-            "declined"
+            "declined",
+            "đang diễn ra",
+            "ongoing call",
+            "return to call",
+            "quay lại cuộc gọi"
         )
 
         fun isListenerEnabled(context: Context): Boolean {

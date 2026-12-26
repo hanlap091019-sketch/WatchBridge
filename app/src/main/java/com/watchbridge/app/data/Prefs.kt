@@ -42,6 +42,10 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_LAST_MAPS_DEBUG, "").orEmpty()
         set(value) = sp.edit().putString(KEY_LAST_MAPS_DEBUG, value).apply()
 
+    var lastOttDebug: String
+        get() = sp.getString(KEY_LAST_OTT_DEBUG, "").orEmpty()
+        set(value) = sp.edit().putString(KEY_LAST_OTT_DEBUG, value).apply()
+
     var customOttPackages: Set<String>
         get() = sp.getStringSet(KEY_CUSTOM_OTT_PACKAGES, emptySet())
             ?.toSet()
@@ -67,6 +71,7 @@ class Prefs(context: Context) {
         private const val KEY_COOLDOWN_SECONDS = "cooldown_seconds"
         private const val KEY_CALL_REPEAT_SECONDS = "call_repeat_seconds"
         const val KEY_LAST_MAPS_DEBUG = "last_maps_debug"
+        const val KEY_LAST_OTT_DEBUG = "last_ott_debug"
         private const val KEY_CUSTOM_OTT_PACKAGES = "custom_ott_packages"
 
         const val DEFAULT_DISTANCE_THRESHOLD_M = 100

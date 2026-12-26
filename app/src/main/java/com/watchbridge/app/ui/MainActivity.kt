@@ -29,7 +29,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
 
     private val prefsChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == Prefs.KEY_LAST_MAPS_DEBUG) {
+        if (key == Prefs.KEY_LAST_MAPS_DEBUG || key == Prefs.KEY_LAST_OTT_DEBUG) {
             runOnUiThread { updateLastDebugView() }
         }
     }
@@ -253,6 +253,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateLastDebugView() {
         val lastDebug = prefs.lastMapsDebug
+        val lastOtt = prefs.lastOttDebug
         val blocker = WatchNotifier.diagnosePosting(this, WatchNotifier.CHANNEL_NAV)
         binding.tvLastMapsDebug.text = buildString {
             if (blocker != null) {
@@ -262,6 +263,9 @@ class MainActivity : AppCompatActivity() {
                 append(lastDebug)
             } else {
                 append(getString(R.string.maps_debug_empty))
+            }
+            if (lastOtt.isNotBlank()) {
+                append("\n\n").append(lastOtt)
             }
         }
     }
