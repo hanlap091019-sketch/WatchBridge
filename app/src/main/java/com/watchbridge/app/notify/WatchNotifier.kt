@@ -130,14 +130,16 @@ object WatchNotifier {
 
     /**
      * Posts a nav notification. Returns null on success or a localized error message on failure.
+     * Never blocks on channel vibration/importance checks so OEM ROM quirks cannot drop alerts.
      */
     fun postNavWithResult(
         context: Context,
         shortLine: String,
         title: String = context.getString(R.string.notif_nav_title)
     ): String? {
-        val blocker = diagnosePosting(context, CHANNEL_NAV)
-        if (blocker != null) return blocker
+        if (!hasPostPermission(context)) {
+            return context.getString(R.string.diag_missing_post_perm)
+        }
         ensureChannels(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_NAV)
@@ -167,7 +169,7 @@ object WatchNotifier {
     }
 
     fun postCall(context: Context, appLabel: String, callerText: String): Boolean {
-        if (diagnosePosting(context, CHANNEL_CALL) != null) return false
+        if (!hasPostPermission(context)) return false
         ensureChannels(context)
 
         val title = context.getString(R.string.notif_call_title, appLabel)

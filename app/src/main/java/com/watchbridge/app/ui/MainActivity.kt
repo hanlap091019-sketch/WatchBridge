@@ -129,15 +129,12 @@ class MainActivity : AppCompatActivity() {
         // Test buttons
         binding.btnTestNav.setOnClickListener {
             if (!ensurePostPermissionOrPrompt()) return@setOnClickListener
-            val blocker = WatchNotifier.diagnosePosting(this, WatchNotifier.CHANNEL_NAV)
-            if (blocker != null) {
-                Toast.makeText(this, blocker, Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
+            val warning = WatchNotifier.diagnosePosting(this, WatchNotifier.CHANNEL_NAV)
             val useText = prefs.useTextDirections
             val sent = WatchNotifier.sendTestNav(this, useText = useText)
             val msg = when {
                 !sent -> getString(R.string.toast_send_failed)
+                warning != null -> warning
                 useText -> getString(R.string.toast_test_nav_text)
                 else -> getString(R.string.toast_test_nav_arrow)
             }
@@ -157,14 +154,10 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnTestNavDelayed.setOnClickListener {
             if (!ensurePostPermissionOrPrompt()) return@setOnClickListener
-            val blocker = WatchNotifier.diagnosePosting(this, WatchNotifier.CHANNEL_NAV)
-            if (blocker != null) {
-                Toast.makeText(this, blocker, Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
+            val warning = WatchNotifier.diagnosePosting(this, WatchNotifier.CHANNEL_NAV)
             Toast.makeText(
                 this,
-                getString(R.string.toast_test_delayed_scheduled),
+                warning ?: getString(R.string.toast_test_delayed_scheduled),
                 Toast.LENGTH_LONG
             ).show()
             val appContext = applicationContext
