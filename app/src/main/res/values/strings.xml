@@ -35,6 +35,8 @@
     <string name="section_test">3. Quick Watch Test</string>
     <string name="btn_test_nav">Test Navigation</string>
     <string name="btn_test_call">Test OTT Call</string>
+    <string name="btn_test_nav_delayed">Test in 5s (Lock Screen Now)</string>
+    <string name="toast_test_delayed_scheduled">Sending in 5s — lock your phone screen now!</string>
 
     <string name="section_maps_debug">Latest Maps Log</string>
     <string name="maps_debug_empty">No Google Maps notifications captured yet</string>

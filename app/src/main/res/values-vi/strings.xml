@@ -35,6 +35,8 @@
     <string name="section_test">3. Kiểm tra nhanh trên đồng hồ</string>
     <string name="btn_test_nav">Test chỉ đường mẫu</string>
     <string name="btn_test_call">Test cuộc gọi mẫu</string>
+    <string name="btn_test_nav_delayed">Test trễ 5s (tắt màn hình để thử)</string>
+    <string name="toast_test_delayed_scheduled">Sẽ gửi sau 5 giây — hãy tắt màn hình điện thoại ngay!</string>
 
     <string name="section_maps_debug">Nhật ký Maps gần nhất</string>
     <string name="maps_debug_empty">Chưa bắt được thông báo Maps nào</string>

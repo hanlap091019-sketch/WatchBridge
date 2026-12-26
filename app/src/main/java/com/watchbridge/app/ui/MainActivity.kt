@@ -155,6 +155,25 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
+        binding.btnTestNavDelayed.setOnClickListener {
+            if (!ensurePostPermissionOrPrompt()) return@setOnClickListener
+            val blocker = WatchNotifier.diagnosePosting(this, WatchNotifier.CHANNEL_NAV)
+            if (blocker != null) {
+                Toast.makeText(this, blocker, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            Toast.makeText(
+                this,
+                getString(R.string.toast_test_delayed_scheduled),
+                Toast.LENGTH_LONG
+            ).show()
+            val appContext = applicationContext
+            val useText = prefs.useTextDirections
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                WatchNotifier.sendTestNav(appContext, useText = useText)
+            }, 5000L)
+        }
+
         binding.btnScanMaps.setOnClickListener {
             if (!WatchBridgeListenerService.isListenerEnabled(this)) {
                 Toast.makeText(
