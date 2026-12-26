@@ -23,6 +23,9 @@ object WatchNotifier {
     const val CHANNEL_NAV = "watchbridge_nav_v2"
     const val CHANNEL_CALL = "watchbridge_call_v2"
 
+    private const val LEGACY_CHANNEL_NAV = "watchbridge_nav"
+    private const val LEGACY_CHANNEL_CALL = "watchbridge_call"
+
     private val VIBRATION_PATTERN = longArrayOf(0L, 250L, 100L, 250L)
 
     private const val NAV_NOTIFICATION_BASE_ID = 4100
@@ -45,6 +48,10 @@ object WatchNotifier {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        // Clean up legacy v1 channels so System Settings only shows one channel per category.
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_NAV)
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_CALL)
 
         val navChannel = NotificationChannel(
             CHANNEL_NAV,
