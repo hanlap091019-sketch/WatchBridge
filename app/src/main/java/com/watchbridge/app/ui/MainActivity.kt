@@ -169,9 +169,13 @@ class MainActivity : AppCompatActivity() {
             ).show()
             val appContext = applicationContext
             val useText = prefs.useTextDirections
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                WatchNotifier.sendTestNav(appContext, useText = useText)
-            }, 5000L)
+            Thread {
+                try {
+                    Thread.sleep(5000L)
+                    WatchNotifier.sendTestNav(appContext, useText = useText)
+                } catch (_: InterruptedException) {
+                }
+            }.start()
         }
 
         binding.btnScanMaps.setOnClickListener {
