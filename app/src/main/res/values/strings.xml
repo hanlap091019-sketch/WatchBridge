@@ -72,6 +72,8 @@
     <string name="diag_missing_post_perm">Missing POST_NOTIFICATIONS permission (Android 13+)</string>
     <string name="diag_notifications_disabled">WatchBridge notifications are DISABLED in System Settings</string>
     <string name="diag_channel_disabled">Notification channel \'%1$s\' is disabled</string>
+    <string name="diag_channel_silent">Notification channel \'%1$s\' is set to Silent — watch will not vibrate</string>
+    <string name="diag_channel_no_vibrate">Vibration is turned OFF for channel \'%1$s\'</string>
     <string name="diag_notify_security_error">SecurityException when calling notify()</string>
 
     <string name="log_active_notifs_error">Cannot read activeNotifications: %1$s</string>

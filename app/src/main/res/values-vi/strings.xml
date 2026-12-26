@@ -72,6 +72,8 @@
     <string name="diag_missing_post_perm">Chưa cấp quyền POST_NOTIFICATIONS (Android 13+)</string>
     <string name="diag_notifications_disabled">Thông báo của WatchBridge đang bị TẮT trong Cài đặt</string>
     <string name="diag_channel_disabled">Kênh thông báo \'%1$s\' đang bị tắt</string>
+    <string name="diag_channel_silent">Kênh thông báo \'%1$s\' đang ở chế độ Im lặng — đồng hồ sẽ không rung</string>
+    <string name="diag_channel_no_vibrate">Kênh thông báo \'%1$s\' đang bị TẮT rung</string>
     <string name="diag_notify_security_error">Lỗi SecurityException khi gọi notify()</string>
 
     <string name="log_active_notifs_error">Không đọc được activeNotifications: %1$s</string>

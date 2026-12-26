@@ -20,8 +20,10 @@ import com.watchbridge.app.ui.MainActivity
  */
 object WatchNotifier {
 
-    const val CHANNEL_NAV = "watchbridge_nav"
-    const val CHANNEL_CALL = "watchbridge_call"
+    const val CHANNEL_NAV = "watchbridge_nav_v2"
+    const val CHANNEL_CALL = "watchbridge_call_v2"
+
+    private val VIBRATION_PATTERN = longArrayOf(0L, 250L, 100L, 250L)
 
     private const val NAV_NOTIFICATION_BASE_ID = 4100
     private const val CALL_NOTIFICATION_BASE_ID = 4200
@@ -51,6 +53,7 @@ object WatchNotifier {
         ).apply {
             description = context.getString(R.string.channel_nav_desc)
             enableVibration(true)
+            vibrationPattern = VIBRATION_PATTERN
             setShowBadge(true)
         }
 
@@ -61,6 +64,7 @@ object WatchNotifier {
         ).apply {
             description = context.getString(R.string.channel_call_desc)
             enableVibration(true)
+            vibrationPattern = VIBRATION_PATTERN
             setShowBadge(true)
         }
 
@@ -94,8 +98,16 @@ object WatchNotifier {
             ensureChannels(context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = manager.getNotificationChannel(channelId)
-            if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {
-                return context.getString(R.string.diag_channel_disabled, channelId)
+            if (channel != null) {
+                if (channel.importance == NotificationManager.IMPORTANCE_NONE) {
+                    return context.getString(R.string.diag_channel_disabled, channelId)
+                }
+                if (channel.importance < NotificationManager.IMPORTANCE_DEFAULT) {
+                    return context.getString(R.string.diag_channel_silent, channelId)
+                }
+                if (!channel.shouldVibrate()) {
+                    return context.getString(R.string.diag_channel_no_vibrate, channelId)
+                }
             }
         }
         return null
@@ -128,7 +140,8 @@ object WatchNotifier {
             .setTicker(shortLine)
             .setStyle(NotificationCompat.BigTextStyle().bigText(shortLine))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVibrate(VIBRATION_PATTERN)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // CATEGORY_MESSAGE helps Huawei Health / Haylou Fun treat this as a pushable message.
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -168,7 +181,8 @@ object WatchNotifier {
             .setTicker("$title: $body")
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVibrate(VIBRATION_PATTERN)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setOngoing(false)
