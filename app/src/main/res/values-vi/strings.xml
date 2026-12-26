@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WatchBridge</string>
+    <string name="app_subtitle">Chuyển tiếp chỉ đường &amp; cuộc gọi OTT sang đồng hồ</string>
+
+    <string name="channel_nav_name">Chỉ đường WatchBridge</string>
+    <string name="channel_nav_desc">Thông báo thường để đẩy hướng rẽ sang Huawei Health / Haylou Fun</string>
+    <string name="channel_call_name">Cuộc gọi OTT WatchBridge</string>
+    <string name="channel_call_desc">Nhắc cuộc gọi Zalo, Messenger, Telegram &amp; app tự chọn mỗi 4 giây</string>
+
+    <string name="section_permissions">1. Quyền hệ thống</string>
+    <string name="btn_notification_access">Cấp quyền đọc thông báo</string>
+    <string name="btn_battery_optimization">Mở cài đặt tắt tối ưu pin</string>
+    <string name="btn_post_notification">Cấp quyền hiện thông báo (Android 13+)</string>
+
+    <string name="status_listener_on">Đọc thông báo: Đã bật</string>
+    <string name="status_listener_connecting">Đọc thông báo: Đã bật (đang nối…)</string>
+    <string name="status_listener_off">Đọc thông báo: Chưa bật</string>
+    <string name="status_battery_on">Tối ưu pin: Đã tắt</string>
+    <string name="status_battery_off">Tối ưu pin: Đang bật</string>
+
+    <string name="section_settings">2. Cấu hình chuyển tiếp</string>
+    <string name="switch_maps">Chuyển tiếp Google Maps</string>
+    <string name="switch_maps_desc">Tách mũi tên ↑↖↗←→↓, khoảng cách &amp; tên đường</string>
+    <string name="switch_text_mode">Dùng chữ thay mũi tên (RT3)</string>
+    <string name="switch_text_mode_desc">Tắt = ↑↖↗←→↓ (Band 7) • Bật = THẲNG/TRÁI/PHẢI/QUAY ĐẦU</string>
+    <string name="switch_ott">Chuyển tiếp cuộc gọi OTT</string>
+    <string name="switch_ott_desc">Zalo, Messenger, Telegram &amp; app tự chọn (lặp mỗi 4 giây)</string>
+    <string name="custom_ott_none">Tự thêm: chưa chọn app nào</string>
+    <string name="custom_ott_summary">Đã tự thêm (%1$d): %2$s</string>
+    <string name="btn_manage_ott_apps">Chọn thêm app OTT (WhatsApp, Viber…)</string>
+    <string name="label_threshold">Ngưỡng giảm khoảng cách (chống spam): %1$dm</string>
+    <string name="label_threshold_hint">Cooldown tối thiểu: 5 giây • Chỉ bắn mới khi đổi hướng hoặc giảm đủ ngưỡng</string>
+
+    <string name="section_test">3. Kiểm tra nhanh trên đồng hồ</string>
+    <string name="btn_test_nav">Test chỉ đường mẫu</string>
+    <string name="btn_test_call">Test cuộc gọi mẫu</string>
+
+    <string name="section_maps_debug">Nhật ký Maps gần nhất</string>
+    <string name="maps_debug_empty">Chưa bắt được thông báo Maps nào</string>
+    <string name="btn_scan_maps">Quét thông báo Maps đang chạy</string>
+
+    <string name="footer_tip">Mẹo: Trong Huawei Health hoặc Haylou Fun, hãy bật quyền nhận thông báo từ ứng dụng WatchBridge.</string>
+    <string name="version_format">Phiên bản %1$s (build %2$d)</string>
+
+    <!-- Toasts & Dialogs -->
+    <string name="toast_post_perm_granted">Đã cấp quyền hiện thông báo</string>
+    <string name="toast_post_perm_denied">Chưa cấp quyền hiện thông báo — chưa thể gửi sang đồng hồ</string>
+    <string name="toast_send_failed">Không gửi được thông báo</string>
+    <string name="toast_test_nav_text">Đã gửi test chế độ chữ (RT3)</string>
+    <string name="toast_test_nav_arrow">Đã gửi test chế độ mũi tên (Band 7)</string>
+    <string name="toast_test_call">Đã gửi cuộc gọi mẫu</string>
+    <string name="toast_enable_listener_first">Hãy bật quyền đọc thông báo trước</string>
+    <string name="toast_service_reconnecting">Service đang kết nối lại, thử lại sau 2 giây</string>
+    <string name="toast_scan_found">Đã quét &amp; xử lý thông báo Maps</string>
+    <string name="toast_scan_missing">Chưa thấy thông báo chỉ đường Maps</string>
+    <string name="toast_no_extra_apps">Không tìm thấy app nào khác để thêm</string>
+    <string name="dialog_ott_title">Chọn thêm app gọi OTT</string>
+    <string name="action_save">Lưu</string>
+    <string name="action_clear_all">Bỏ chọn hết</string>
+    <string name="action_cancel">Hủy</string>
+    <string name="toast_ott_cleared">Đã bỏ chọn hết app tự thêm</string>
+    <string name="toast_ott_saved">Đã lưu %1$d app OTT tự thêm</string>
+
+    <!-- Notifications & Diagnostics -->
+    <string name="notif_nav_title">Chỉ đường</string>
+    <string name="notif_nav_test_title">Chỉ đường (Thử)</string>
+    <string name="notif_call_title">Cuộc gọi %1$s</string>
+    <string name="notif_call_fallback_body">📞 Có cuộc gọi đến từ %1$s</string>
+    <string name="notif_test_call_app">Zalo (Thử)</string>
+    <string name="notif_test_call_caller">Minh Anh đang gọi</string>
+    <string name="diag_missing_post_perm">Chưa cấp quyền POST_NOTIFICATIONS (Android 13+)</string>
+    <string name="diag_notifications_disabled">Thông báo của WatchBridge đang bị TẮT trong Cài đặt</string>
+    <string name="diag_channel_disabled">Kênh thông báo \'%1$s\' đang bị tắt</string>
+    <string name="diag_notify_security_error">Lỗi SecurityException khi gọi notify()</string>
+
+    <string name="log_active_notifs_error">Không đọc được activeNotifications: %1$s</string>
+    <string name="log_no_maps_running">Không có thông báo Google Maps nào đang chạy</string>
+    <string name="log_maps_toggle_off">Bỏ qua: Công tắc Google Maps đang TẮT</string>
+    <string name="log_maps_ignored">Bỏ qua: %1$s</string>
+    <string name="log_maps_throttled">Chặn spam: %1$s\nGốc: %2$s</string>
+    <string name="log_maps_sent">Đã gửi: %1$s\nGốc: %2$s</string>
+    <string name="log_maps_send_error">LỖI GỬI (%1$s): %2$s\nGốc: %3$s</string>
+</resources>

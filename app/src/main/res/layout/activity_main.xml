@@ -268,7 +268,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Tự thêm: chưa chọn app nào"
+                    android:text="@string/custom_ott_none"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
 
@@ -278,7 +278,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Chọn thêm app OTT (WhatsApp, Viber…)"
+                    android:text="@string/btn_manage_ott_apps"
                     android:textSize="12sp"
                     app:cornerRadius="10dp" />
 
@@ -389,7 +389,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Nhật ký Maps gần nhất"
+                    android:text="@string/section_maps_debug"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -399,7 +399,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Chưa bắt được thông báo Maps nào"
+                    android:text="@string/maps_debug_empty"
                     android:textColor="@color/text_secondary"
                     android:textIsSelectable="true"
                     android:textSize="11sp" />
@@ -410,7 +410,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Quét thông báo Maps đang chạy"
+                    android:text="@string/btn_scan_maps"
                     android:textSize="12sp"
                     app:cornerRadius="10dp" />
             </LinearLayout>

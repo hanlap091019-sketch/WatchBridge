@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import android.widget.TextView
+import com.watchbridge.app.R
 import com.watchbridge.app.data.Prefs
 import com.watchbridge.app.data.SupportedApps
 import com.watchbridge.app.logic.NavThrottleEngine
@@ -147,7 +148,8 @@ class WatchBridgeListenerService : NotificationListenerService() {
             activeNotifications
         } catch (e: SecurityException) {
             if (reportIfMissing) {
-                prefs.lastMapsDebug = "[${nowTime()}] Không đọc được activeNotifications: ${e.message}"
+                prefs.lastMapsDebug = "[${nowTime()}] " +
+                    getString(R.string.log_active_notifs_error, e.message.orEmpty())
             }
             return false
         } ?: return false
@@ -155,7 +157,7 @@ class WatchBridgeListenerService : NotificationListenerService() {
         val mapsNotifications = activeList.filter { it.packageName in SupportedApps.GOOGLE_MAPS_PACKAGES }
         if (mapsNotifications.isEmpty()) {
             if (reportIfMissing) {
-                prefs.lastMapsDebug = "[${nowTime()}] Không có thông báo Google Maps nào đang chạy"
+                prefs.lastMapsDebug = "[${nowTime()}] " + getString(R.string.log_no_maps_running)
             }
             return false
         }
@@ -188,7 +190,7 @@ class WatchBridgeListenerService : NotificationListenerService() {
         val category = notification.category.orEmpty()
 
         if (!prefs.mapsEnabled) {
-            prefs.lastMapsDebug = "[${nowTime()}] Bỏ qua: Công tắc Google Maps đang TẮT"
+            prefs.lastMapsDebug = "[${nowTime()}] " + getString(R.string.log_maps_toggle_off)
             return false
         }
 
@@ -255,12 +257,15 @@ class WatchBridgeListenerService : NotificationListenerService() {
         if (instruction == null) {
             // Avoid letting an empty group-summary notification overwrite a useful previous log.
             if (!(isSummary && !hasAnyContent && prefs.lastMapsDebug.isNotBlank())) {
-                prefs.lastMapsDebug = "[${nowTime()}] Bỏ qua: $rawSummary"
+                prefs.lastMapsDebug = "[${nowTime()}] " + getString(R.string.log_maps_ignored, rawSummary)
             }
             return false
         }
 
-        val formatted = instruction.toShortWatchText(useText = prefs.useTextDirections)
+        val formatted = instruction.toShortWatchText(
+            useText = prefs.useTextDirections,
+            useEnglish = !WatchNotifier.isVietnamese(this)
+        )
         val shouldSend = forceEmit || navThrottle.shouldEmit(
             instruction = instruction,
             distanceThresholdMeters = prefs.distanceThresholdMeters,
@@ -268,7 +273,8 @@ class WatchBridgeListenerService : NotificationListenerService() {
         )
 
         if (!shouldSend) {
-            prefs.lastMapsDebug = "[${nowTime()}] Chặn spam: $formatted\nGốc: $rawSummary"
+            prefs.lastMapsDebug = "[${nowTime()}] " +
+                getString(R.string.log_maps_throttled, formatted, rawSummary)
             return true
         }
 
@@ -278,9 +284,9 @@ class WatchBridgeListenerService : NotificationListenerService() {
         )
 
         prefs.lastMapsDebug = if (errorReason == null) {
-            "[${nowTime()}] Đã gửi: $formatted\nGốc: $rawSummary"
+            "[${nowTime()}] " + getString(R.string.log_maps_sent, formatted, rawSummary)
         } else {
-            "[${nowTime()}] LỖI GỬI ($errorReason): $formatted\nGốc: $rawSummary"
+            "[${nowTime()}] " + getString(R.string.log_maps_send_error, errorReason, formatted, rawSummary)
         }
         return true
     }

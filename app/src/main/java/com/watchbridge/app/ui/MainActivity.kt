@@ -38,9 +38,9 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             refreshStatuses()
             val msg = if (granted) {
-                "Đã cấp quyền hiện thông báo"
+                getString(R.string.toast_post_perm_granted)
             } else {
-                "Chưa cấp quyền hiện thông báo — chưa thể gửi sang đồng hồ"
+                getString(R.string.toast_post_perm_denied)
             }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
@@ -76,7 +76,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupUi() {
-        binding.tvVersion.text = "Phiên bản ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+        binding.tvVersion.text = getString(
+            R.string.version_format,
+            BuildConfig.VERSION_NAME,
+            BuildConfig.VERSION_CODE
+        )
 
         // Toggles
         binding.switchMaps.isChecked = prefs.mapsEnabled
@@ -133,9 +137,9 @@ class MainActivity : AppCompatActivity() {
             val useText = prefs.useTextDirections
             val sent = WatchNotifier.sendTestNav(this, useText = useText)
             val msg = when {
-                !sent -> "Không gửi được thông báo"
-                useText -> "Đã gửi test chế độ chữ (RT3)"
-                else -> "Đã gửi test chế độ mũi tên (Band 7)"
+                !sent -> getString(R.string.toast_send_failed)
+                useText -> getString(R.string.toast_test_nav_text)
+                else -> getString(R.string.toast_test_nav_arrow)
             }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
@@ -143,24 +147,40 @@ class MainActivity : AppCompatActivity() {
         binding.btnTestCall.setOnClickListener {
             if (!ensurePostPermissionOrPrompt()) return@setOnClickListener
             val sent = WatchNotifier.sendTestCall(this)
-            val msg = if (sent) "Đã gửi cuộc gọi mẫu Zalo" else "Không gửi được thông báo"
+            val msg = if (sent) {
+                getString(R.string.toast_test_call)
+            } else {
+                getString(R.string.toast_send_failed)
+            }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
         binding.btnScanMaps.setOnClickListener {
             if (!WatchBridgeListenerService.isListenerEnabled(this)) {
-                Toast.makeText(this, "Hãy bật quyền đọc thông báo trước", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    getString(R.string.toast_enable_listener_first),
+                    Toast.LENGTH_SHORT
+                ).show()
                 openNotificationListenerSettings()
                 return@setOnClickListener
             }
             if (!WatchBridgeListenerService.isConnected) {
                 WatchBridgeListenerService.requestRebindSafe(this)
-                Toast.makeText(this, "Service đang kết nối lại, thử lại sau 2 giây", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    getString(R.string.toast_service_reconnecting),
+                    Toast.LENGTH_SHORT
+                ).show()
                 return@setOnClickListener
             }
             val found = WatchBridgeListenerService.triggerActiveMapsScan(forceEmit = true)
             updateLastDebugView()
-            val msg = if (found) "Đã quét & xử lý thông báo Maps" else "Chưa thấy thông báo chỉ đường Maps"
+            val msg = if (found) {
+                getString(R.string.toast_scan_found)
+            } else {
+                getString(R.string.toast_scan_missing)
+            }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
     }
@@ -179,7 +199,7 @@ class MainActivity : AppCompatActivity() {
                 binding.tvListenerStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_ok_bg))
             }
             listenerEnabled -> {
-                binding.tvListenerStatus.text = "Đọc thông báo: Đã bật (đang nối…)"
+                binding.tvListenerStatus.text = getString(R.string.status_listener_connecting)
                 binding.tvListenerStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
                 binding.tvListenerStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_warn_bg))
             }
@@ -218,7 +238,7 @@ class MainActivity : AppCompatActivity() {
             if (lastDebug.isNotBlank()) {
                 append(lastDebug)
             } else {
-                append("Chưa bắt được thông báo Maps nào")
+                append(getString(R.string.maps_debug_empty))
             }
         }
     }
@@ -315,17 +335,18 @@ class MainActivity : AppCompatActivity() {
     private fun updateCustomOttSummary() {
         val custom = prefs.customOttPackages
         if (custom.isEmpty()) {
-            binding.tvCustomOttSummary.text = "Tự thêm: chưa chọn app nào"
+            binding.tvCustomOttSummary.text = getString(R.string.custom_ott_none)
         } else {
             val names = custom.map { resolveInstalledAppLabel(it) }.sortedBy { it.lowercase() }
-            binding.tvCustomOttSummary.text = "Đã tự thêm (${names.size}): ${names.joinToString(", ")}"
+            binding.tvCustomOttSummary.text =
+                getString(R.string.custom_ott_summary, names.size, names.joinToString(", "))
         }
     }
 
     private fun showCustomOttAppPicker() {
         val apps = loadSelectableOttApps()
         if (apps.isEmpty()) {
-            Toast.makeText(this, "Không tìm thấy app nào khác để thêm", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.toast_no_extra_apps), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -334,11 +355,11 @@ class MainActivity : AppCompatActivity() {
         val checked = BooleanArray(apps.size) { idx -> apps[idx].packageName in current }
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("Chọn thêm app gọi OTT")
+            .setTitle(getString(R.string.dialog_ott_title))
             .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
                 checked[which] = isChecked
             }
-            .setPositiveButton("Lưu") { _, _ ->
+            .setPositiveButton(getString(R.string.action_save)) { _, _ ->
                 val selected = LinkedHashSet<String>()
                 for (i in apps.indices) {
                     if (checked[i]) {
@@ -348,18 +369,18 @@ class MainActivity : AppCompatActivity() {
                 prefs.customOttPackages = selected
                 updateCustomOttSummary()
                 val msg = if (selected.isEmpty()) {
-                    "Đã xóa danh sách app tự thêm"
+                    getString(R.string.toast_ott_cleared)
                 } else {
-                    "Đã lưu ${selected.size} app OTT tự thêm"
+                    getString(R.string.toast_ott_saved, selected.size)
                 }
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             }
-            .setNeutralButton("Bỏ chọn hết") { _, _ ->
+            .setNeutralButton(getString(R.string.action_clear_all)) { _, _ ->
                 prefs.customOttPackages = emptySet()
                 updateCustomOttSummary()
-                Toast.makeText(this, "Đã bỏ chọn hết app tự thêm", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.toast_ott_cleared), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Hủy", null)
+            .setNegativeButton(getString(R.string.action_cancel), null)
             .show()
     }
 }

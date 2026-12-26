@@ -80,35 +80,43 @@ object WatchNotifier {
     }
 
     /**
-     * Returns null when posting to [channelId] is allowed, or a Vietnamese reason string if blocked.
+     * Returns null when posting to [channelId] is allowed, or a localized reason string if blocked.
      */
     fun diagnosePosting(context: Context, channelId: String): String? {
         if (!hasPostPermission(context)) {
-            return "Chưa cấp quyền POST_NOTIFICATIONS (Android 13+)"
+            return context.getString(R.string.diag_missing_post_perm)
         }
         val nmCompat = NotificationManagerCompat.from(context)
         if (!nmCompat.areNotificationsEnabled()) {
-            return "Thông báo của WatchBridge đang bị TẮT trong Cài đặt"
+            return context.getString(R.string.diag_notifications_disabled)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ensureChannels(context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = manager.getNotificationChannel(channelId)
             if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {
-                return "Kênh thông báo '$channelId' đang bị tắt"
+                return context.getString(R.string.diag_channel_disabled, channelId)
             }
         }
         return null
     }
 
-    fun postNav(context: Context, shortLine: String, title: String = "Chỉ đường"): Boolean {
+    fun postNav(
+        context: Context,
+        shortLine: String,
+        title: String = context.getString(R.string.notif_nav_title)
+    ): Boolean {
         return postNavWithResult(context, shortLine, title) == null
     }
 
     /**
-     * Posts a nav notification. Returns null on success or a Vietnamese error message on failure.
+     * Posts a nav notification. Returns null on success or a localized error message on failure.
      */
-    fun postNavWithResult(context: Context, shortLine: String, title: String = "Chỉ đường"): String? {
+    fun postNavWithResult(
+        context: Context,
+        shortLine: String,
+        title: String = context.getString(R.string.notif_nav_title)
+    ): String? {
         val blocker = diagnosePosting(context, CHANNEL_NAV)
         if (blocker != null) return blocker
         ensureChannels(context)
@@ -139,15 +147,19 @@ object WatchNotifier {
             lastNavNotificationId = nextId
             return null
         }
-        return "Lỗi SecurityException khi gọi notify()"
+        return context.getString(R.string.diag_notify_security_error)
     }
 
     fun postCall(context: Context, appLabel: String, callerText: String): Boolean {
         if (diagnosePosting(context, CHANNEL_CALL) != null) return false
         ensureChannels(context)
 
-        val title = "Cuộc gọi $appLabel"
-        val body = if (callerText.isNotBlank()) "📞 $callerText" else "📞 Có cuộc gọi đến từ $appLabel"
+        val title = context.getString(R.string.notif_call_title, appLabel)
+        val body = if (callerText.isNotBlank()) {
+            "📞 $callerText"
+        } else {
+            context.getString(R.string.notif_call_fallback_body, appLabel)
+        }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_CALL)
             .setSmallIcon(R.drawable.ic_stat_call)
@@ -193,16 +205,31 @@ object WatchNotifier {
     }
 
     fun sendTestNav(context: Context, useText: Boolean = false): Boolean {
-        val sample = if (useText) {
-            "PHẢI 150m Nguyễn Trãi\nQUAY ĐẦU 50m Lê Lợi"
-        } else {
-            "→ 150m Nguyễn Trãi\n↓ 50m Lê Lợi"
+        val isVi = isVietnamese(context)
+        val sample = when {
+            useText && isVi -> "PHẢI 150m Nguyễn Trãi\nQUAY ĐẦU 50m Lê Lợi"
+            useText -> "RIGHT 150m Main St\nU-TURN 50m Broadway"
+            isVi -> "→ 150m Nguyễn Trãi\n↓ 50m Lê Lợi"
+            else -> "→ 150m Main St\n↓ 50m Broadway"
         }
-        return postNav(context, shortLine = sample, title = "Chỉ đường (Thử)")
+        return postNav(
+            context,
+            shortLine = sample,
+            title = context.getString(R.string.notif_nav_test_title)
+        )
     }
 
     fun sendTestCall(context: Context): Boolean {
-        return postCall(context, appLabel = "Zalo (Thử)", callerText = "Minh Anh đang gọi")
+        return postCall(
+            context,
+            appLabel = context.getString(R.string.notif_test_call_app),
+            callerText = context.getString(R.string.notif_test_call_caller)
+        )
+    }
+
+    fun isVietnamese(context: Context): Boolean {
+        val locale = context.resources.configuration.locales[0]
+        return locale.language.equals("vi", ignoreCase = true)
     }
 
     private fun emitFresh(

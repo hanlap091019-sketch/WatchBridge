@@ -1,12 +1,12 @@
 package com.watchbridge.app.parser
 
-enum class DirectionArrow(val symbol: String, val shortText: String) {
-    STRAIGHT("↑", "THẲNG"),
-    SLIGHT_LEFT("↖", "C.TRÁI"),
-    SLIGHT_RIGHT("↗", "C.PHẢI"),
-    LEFT("←", "TRÁI"),
-    RIGHT("→", "PHẢI"),
-    U_TURN("↓", "QUAY ĐẦU")
+enum class DirectionArrow(val symbol: String, val shortText: String, val shortTextEn: String) {
+    STRAIGHT("↑", "THẲNG", "STRAIGHT"),
+    SLIGHT_LEFT("↖", "C.TRÁI", "S.LEFT"),
+    SLIGHT_RIGHT("↗", "C.PHẢI", "S.RIGHT"),
+    LEFT("←", "TRÁI", "LEFT"),
+    RIGHT("→", "PHẢI", "RIGHT"),
+    U_TURN("↓", "QUAY ĐẦU", "U-TURN")
 }
 
 data class NavInstruction(
@@ -18,10 +18,18 @@ data class NavInstruction(
     /**
      * Compact single-line text designed for narrow smartwatch screens.
      * - useText = false -> Group 1 Unicode arrows (best for Huawei Band 7)
-     * - useText = true  -> Plain Vietnamese text (best for Haylou RT3)
+     * - useText = true  -> Plain text (best for Haylou RT3)
      */
-    fun toShortWatchText(useText: Boolean = false, maxLength: Int = 42): String {
-        val direction = if (useText) arrow.shortText else arrow.symbol
+    fun toShortWatchText(
+        useText: Boolean = false,
+        maxLength: Int = 42,
+        useEnglish: Boolean = false
+    ): String {
+        val direction = when {
+            !useText -> arrow.symbol
+            useEnglish -> arrow.shortTextEn
+            else -> arrow.shortText
+        }
         val parts = buildList {
             add(direction)
             if (!distanceText.isNullOrBlank()) {
