@@ -80,12 +80,14 @@ class WatchBridgeListenerService : NotificationListenerService() {
         super.onListenerConnected()
         isConnected = true
         instanceRef = WeakReference(this)
+        connectionListener?.invoke(true)
         WatchNotifier.ensureChannels(this)
         scanActiveMapsNotifications(forceEmit = false, reportIfMissing = false)
     }
 
     override fun onListenerDisconnected() {
         isConnected = false
+        connectionListener?.invoke(false)
         super.onListenerDisconnected()
         requestRebindSafe(this)
     }
@@ -539,6 +541,9 @@ class WatchBridgeListenerService : NotificationListenerService() {
         @Volatile
         var isConnected: Boolean = false
             private set
+
+        @Volatile
+        var connectionListener: ((Boolean) -> Unit)? = null
 
         private var instanceRef: WeakReference<WatchBridgeListenerService>? = null
 

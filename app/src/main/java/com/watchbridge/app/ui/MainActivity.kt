@@ -14,6 +14,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.watchbridge.app.BuildConfig
 import com.watchbridge.app.R
@@ -27,6 +29,15 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: Prefs
+
+    private val rebindCheckRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            if (WatchBridgeListenerService.isListenerEnabled(this) && !WatchBridgeListenerService.isConnected) {
+                WatchBridgeListenerService.requestRebindSafe(this)
+            }
+            refreshStatuses()
+        }
+    }
 
     private val prefsChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == Prefs.KEY_LAST_MAPS_DEBUG || key == Prefs.KEY_LAST_OTT_DEBUG) {
@@ -50,6 +61,17 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        // Prevent title and bottom controls from overlapping system bars on Android 15+ edge-to-edge.
+        val rootView = binding.root
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(rootView)
+
         prefs = Prefs(this)
         WatchNotifier.ensureChannels(this)
 
@@ -60,22 +82,33 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         prefs.registerOnChangeListener(prefsChangeListener)
+        WatchBridgeListenerService.connectionListener = {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) refreshStatuses()
+            }
+        }
     }
 
     override fun onStop() {
+        WatchBridgeListenerService.connectionListener = null
         prefs.unregisterOnChangeListener(prefsChangeListener)
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        binding.root.removeCallbacks(rebindCheckRunnable)
         if (WatchBridgeListenerService.isListenerEnabled(this) && !WatchBridgeListenerService.isConnected) {
             WatchBridgeListenerService.requestRebindSafe(this)
-            binding.root.postDelayed({
-                if (!isFinishing && !isDestroyed) refreshStatuses()
-            }, 1200L)
+            binding.root.postDelayed(rebindCheckRunnable, 600L)
+            binding.root.postDelayed(rebindCheckRunnable, 2000L)
         }
         refreshStatuses()
+    }
+
+    override fun onPause() {
+        binding.root.removeCallbacks(rebindCheckRunnable)
+        super.onPause()
     }
 
     private fun setupUi() {
