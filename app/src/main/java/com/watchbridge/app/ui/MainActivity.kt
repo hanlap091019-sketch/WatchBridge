@@ -71,6 +71,9 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (WatchBridgeListenerService.isListenerEnabled(this) && !WatchBridgeListenerService.isConnected) {
             WatchBridgeListenerService.requestRebindSafe(this)
+            binding.root.postDelayed({
+                if (!isFinishing && !isDestroyed) refreshStatuses()
+            }, 1200L)
         }
         refreshStatuses()
     }

@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import android.widget.TextView
+import androidx.core.app.NotificationManagerCompat
 import com.watchbridge.app.R
 import com.watchbridge.app.data.Prefs
 import com.watchbridge.app.data.SupportedApps
@@ -250,7 +251,7 @@ class WatchBridgeListenerService : NotificationListenerService() {
         )
 
         val rvSummary = if (remoteTexts.isNotEmpty()) {
-            " | RV=${remoteTexts.take(4).joinToString("/")}"
+            " | RV=${remoteTexts.take(8).joinToString("/")}"
         } else {
             ""
         }
@@ -304,11 +305,9 @@ class WatchBridgeListenerService : NotificationListenerService() {
         val collected = LinkedHashSet<String>()
         for (rv in views) {
             collectTextsByInflating(sourcePkg, rv, collected)
-            if (collected.isEmpty()) {
-                collectTextsByReflection(rv, collected)
-            }
+            collectTextsByReflection(rv, collected)
         }
-        return collected.toList().take(12)
+        return collected.toList().take(16)
     }
 
     private fun collectTextsByInflating(
@@ -335,7 +334,12 @@ class WatchBridgeListenerService : NotificationListenerService() {
             if (!text.isNullOrBlank() && text.length >= 2) {
                 out.add(text)
             }
-        } else if (view is ViewGroup) {
+        }
+        val contentDesc = view.contentDescription?.toString()?.trim()
+        if (!contentDesc.isNullOrBlank() && contentDesc.length >= 2) {
+            out.add(contentDesc)
+        }
+        if (view is ViewGroup) {
             for (i in 0 until view.childCount) {
                 walkViewTreeForText(view.getChildAt(i), out)
             }
@@ -591,12 +595,20 @@ class WatchBridgeListenerService : NotificationListenerService() {
         )
 
         fun isListenerEnabled(context: Context): Boolean {
+            if (NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)) {
+                return true
+            }
             val flat = Settings.Secure.getString(
                 context.contentResolver,
                 "enabled_notification_listeners"
             ) ?: return false
-            val expected = ComponentName(context, WatchBridgeListenerService::class.java).flattenToString()
-            return flat.split(":").any { it.equals(expected, ignoreCase = true) }
+            val expected = ComponentName(context, WatchBridgeListenerService::class.java)
+            return flat.split(":").any { entry ->
+                val cn = ComponentName.unflattenFromString(entry)
+                cn != null &&
+                    cn.packageName == expected.packageName &&
+                    cn.className == expected.className
+            }
         }
 
         fun requestRebindSafe(context: Context) {

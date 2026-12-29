@@ -6,7 +6,8 @@ enum class DirectionArrow(val symbol: String, val shortText: String, val shortTe
     SLIGHT_RIGHT("↗", "C.PHẢI", "S.RIGHT"),
     LEFT("←", "TRÁI", "LEFT"),
     RIGHT("→", "PHẢI", "RIGHT"),
-    U_TURN("↓", "QUAY ĐẦU", "U-TURN")
+    U_TURN("↓", "QUAY ĐẦU", "U-TURN"),
+    UNKNOWN("•", "", "")
 }
 
 data class NavInstruction(
@@ -31,7 +32,9 @@ data class NavInstruction(
             else -> arrow.shortText
         }
         val parts = buildList {
-            add(direction)
+            if (direction.isNotBlank()) {
+                add(direction)
+            }
             if (!distanceText.isNullOrBlank()) {
                 add(distanceText)
             }

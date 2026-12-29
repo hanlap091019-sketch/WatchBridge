@@ -24,20 +24,24 @@ object MapsNotificationParser {
         "quay đầu", "quay xe", "vòng ngược lại", "đảo chiều", "u-turn", "u turn", "uturn"
     )
     private val SLIGHT_LEFT_PATTERNS = listOf(
-        "chếch sang trái", "chếch trái", "nhẹ sang trái", "đi về bên trái", "giữ làn trái",
-        "giữ bên trái", "bám trái", "slight left", "bear left", "keep left"
+        "chếch sang trái", "chếch về trái", "chếch trái", "lệch sang trái", "lệch trái",
+        "nhẹ sang trái", "đi về bên trái", "giữ làn trái", "giữ bên trái", "bám trái",
+        "slight left", "bear left", "keep left"
     )
     private val SLIGHT_RIGHT_PATTERNS = listOf(
-        "chếch sang phải", "chếch phải", "nhẹ sang phải", "đi về bên phải", "giữ làn phải",
-        "giữ bên phải", "bám phải", "slight right", "bear right", "keep right"
+        "chếch sang phải", "chếch về phải", "chếch phải", "lệch sang phải", "lệch phải",
+        "nhẹ sang phải", "đi về bên phải", "giữ làn phải", "giữ bên phải", "bám phải",
+        "slight right", "bear right", "keep right"
     )
     private val LEFT_PATTERNS = listOf(
         "rẽ trái", "quẹo trái", "ngoặt trái", "cua trái", "sang trái", "bên trái",
-        "turn left", "sharp left", "exit left"
+        "về trái", "làn trái", "nhánh trái", "phía trái", "ra bên trái",
+        "turn left", "sharp left", "exit left", "left onto", "left at"
     )
     private val RIGHT_PATTERNS = listOf(
         "rẽ phải", "quẹo phải", "ngoặt phải", "cua phải", "sang phải", "bên phải",
-        "turn right", "sharp right", "exit right"
+        "về phải", "làn phải", "nhánh phải", "phía phải", "ra bên phải",
+        "turn right", "sharp right", "exit right", "right onto", "right at"
     )
     private val STRAIGHT_PATTERNS = listOf(
         "đi thẳng", "tiếp tục", "đi tiếp", "vòng xuyến", "vòng xoay", "đi vào vòng",
@@ -118,7 +122,8 @@ object MapsNotificationParser {
             return null
         }
 
-        val arrow = arrowMatch ?: DirectionArrow.STRAIGHT
+        // Never fabricate "STRAIGHT" when Google Maps didn't expose a turn keyword.
+        val arrow = arrowMatch ?: DirectionArrow.UNKNOWN
         val street = extractStreetFromCandidates(
             listOf(cleanText, cleanTitle) + cleanExtras.filterNot { isEtaSummaryLine(it) }
         )

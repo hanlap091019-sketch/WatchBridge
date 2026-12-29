@@ -140,4 +140,45 @@ class WatchBridgeLogicTest {
         )
         assertNotNull(arrived)
     }
+
+    @Test
+    fun unknownDirectionDoesNotFakeStraight() {
+        val result = MapsNotificationParser.parse(
+            title = "50 m",
+            text = "Đường Nguyễn Trãi"
+        )
+        assertNotNull(result)
+        assertEquals(DirectionArrow.UNKNOWN, result!!.arrow)
+        assertEquals(50, result.distanceMeters)
+        assertEquals("• 50m Nguyễn Trãi", result.toShortWatchText(useText = false))
+        assertEquals("50m Nguyễn Trãi", result.toShortWatchText(useText = true))
+        assertEquals("50m Nguyễn Trãi", result.toShortWatchText(useText = true, useEnglish = true))
+    }
+
+    @Test
+    fun parseDirectionFromIconContentDescription() {
+        val result = MapsNotificationParser.parse(
+            title = "50 m",
+            text = "Đường Nguyễn Trãi",
+            extraCandidates = listOf("Rẽ phải")
+        )
+        assertNotNull(result)
+        assertEquals(DirectionArrow.RIGHT, result!!.arrow)
+        assertEquals("→ 50m Nguyễn Trãi", result.toShortWatchText())
+    }
+
+    @Test
+    fun parseAdditionalVietnameseTurnPhrases() {
+        val laneLeft = MapsNotificationParser.parse("200 m", "Đi vào làn trái")
+        assertNotNull(laneLeft)
+        assertEquals(DirectionArrow.LEFT, laneLeft!!.arrow)
+
+        val branchRight = MapsNotificationParser.parse("80 m", "Nhánh phải hướng về Cầu Giấy")
+        assertNotNull(branchRight)
+        assertEquals(DirectionArrow.RIGHT, branchRight!!.arrow)
+
+        val bearLeft = MapsNotificationParser.parse("120 m", "Lệch trái vào Phố Huế")
+        assertNotNull(bearLeft)
+        assertEquals(DirectionArrow.SLIGHT_LEFT, bearLeft!!.arrow)
+    }
 }
