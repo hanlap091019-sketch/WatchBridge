@@ -37,7 +37,8 @@ class WatchBridgeListenerService : NotificationListenerService() {
         val key: String,
         val packageName: String,
         val appLabel: String,
-        val callerText: String
+        val callerText: String,
+        val startedAtMs: Long = System.currentTimeMillis()
     )
 
     private val activeCalls = ConcurrentHashMap<String, ActiveCall>()
@@ -52,6 +53,10 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
             // Double-check against active system notifications in case a removal callback was missed.
             pruneMissingActiveCalls()
+
+            // Safety cap: stop repeating any call older than 60s so a missed removal never spams forever.
+            val now = System.currentTimeMillis()
+            activeCalls.entries.removeIf { now - it.value.startedAtMs > MAX_CALL_REPEAT_DURATION_MS }
 
             val currentCall = activeCalls.values.firstOrNull()
             if (currentCall == null) {
@@ -469,13 +474,20 @@ class WatchBridgeListenerService : NotificationListenerService() {
             return false
         }
 
-        if (notification.category == Notification.CATEGORY_CALL) {
+        // Strongly reject regular chat messages (inline Reply RemoteInput or CATEGORY_MESSAGE
+        // without explicit call category/template/fullScreenIntent).
+        val actions = notification.actions.orEmpty()
+        val hasInlineReply = actions.any { !it.remoteInputs.isNullOrEmpty() }
+        val isCallCategory = notification.category == Notification.CATEGORY_CALL
+        val template = notification.extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val isCallStyle = template.contains("CallStyle", ignoreCase = true)
+
+        if (isCallCategory || isCallStyle) {
             return true
         }
 
-        val template = notification.extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-        if (template.contains("CallStyle", ignoreCase = true)) {
-            return true
+        if (notification.category == Notification.CATEGORY_MESSAGE || hasInlineReply) {
+            return false
         }
 
         if (notification.fullScreenIntent != null) {
@@ -493,10 +505,12 @@ class WatchBridgeListenerService : NotificationListenerService() {
             }
         }
 
-        val actionTitles = notification.actions
-            ?.mapNotNull { it.title?.toString()?.lowercase(Locale.ROOT) }
-            .orEmpty()
-        if (actionTitles.any { act -> ANSWER_ACTION_KEYWORDS.any { act.contains(it) } }) {
+        // Note: In Vietnamese, both "Reply" (chat message) and "Answer" (call) are "Trả lời".
+        // Only treat action buttons as a call if BOTH an Answer button AND a Decline button exist.
+        val actionTitles = actions.mapNotNull { it.title?.toString()?.lowercase(Locale.ROOT) }
+        val hasAnswerAction = actionTitles.any { act -> ANSWER_ACTION_KEYWORDS.any { act.contains(it) } }
+        val hasDeclineAction = actionTitles.any { act -> DECLINE_ACTION_KEYWORDS.any { act.contains(it) } }
+        if (hasAnswerAction && hasDeclineAction) {
             return true
         }
 
@@ -538,6 +552,8 @@ class WatchBridgeListenerService : NotificationListenerService() {
     }
 
     companion object {
+        private const val MAX_CALL_REPEAT_DURATION_MS = 60_000L
+
         @Volatile
         var isConnected: Boolean = false
             private set
@@ -561,6 +577,16 @@ class WatchBridgeListenerService : NotificationListenerService() {
             "nghe máy",
             "answer",
             "accept"
+        )
+
+        private val DECLINE_ACTION_KEYWORDS = listOf(
+            "từ chối",
+            "kết thúc",
+            "gác máy",
+            "decline",
+            "reject",
+            "hang up",
+            "end call"
         )
 
         private val INCOMING_CALL_KEYWORDS = listOf(
