@@ -2,6 +2,7 @@ package com.watchbridge.app
 
 import com.watchbridge.app.logic.NavThrottleEngine
 import com.watchbridge.app.parser.DirectionArrow
+import com.watchbridge.app.parser.MapsArrowBitmapClassifier
 import com.watchbridge.app.parser.MapsNotificationParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -180,5 +181,55 @@ class WatchBridgeLogicTest {
         val bearLeft = MapsNotificationParser.parse("120 m", "Lệch trái vào Phố Huế")
         assertNotNull(bearLeft)
         assertEquals(DirectionArrow.SLIGHT_LEFT, bearLeft!!.arrow)
+    }
+
+    @Test
+    fun throttleEmitsWhenDistanceResetsUpward() {
+        var now = 1_000L
+        val engine = NavThrottleEngine { now }
+
+        val atTurn = MapsNotificationParser.parse("0 m", "P. Đào Tấn")!!
+        assertTrue(engine.shouldEmit(atTurn, distanceThresholdMeters = 100, cooldownSeconds = 5))
+
+        now += 6_000L
+        val nextTurn = MapsNotificationParser.parse("80 m", "P. Đào Tấn")!!
+        assertTrue(engine.shouldEmit(nextTurn, distanceThresholdMeters = 100, cooldownSeconds = 5))
+    }
+
+    @Test
+    fun classifyRightLeftStraightAndUTurnBitmaps() {
+        val size = 32
+
+        // Right-turn arrow: vertical stem on left (x=8..11, y=10..27), top bar right (x=8..25, y=8..12)
+        val rightArrow = MapsArrowBitmapClassifier.classifyMask(size, size) { x, y ->
+            (x in 8..11 && y in 10..27) ||
+                (x in 8..24 && y in 9..12) ||
+                (x in 20..26 && y in 6..15 && (x - 20) <= 6 - kotlin.math.abs(y - 10))
+        }
+        assertEquals(DirectionArrow.RIGHT, rightArrow)
+
+        // Left-turn arrow: mirror of right-turn arrow
+        val leftArrow = MapsArrowBitmapClassifier.classifyMask(size, size) { x, y ->
+            val mx = size - 1 - x
+            (mx in 8..11 && y in 10..27) ||
+                (mx in 8..24 && y in 9..12) ||
+                (mx in 20..26 && y in 6..15 && (mx - 20) <= 6 - kotlin.math.abs(y - 10))
+        }
+        assertEquals(DirectionArrow.LEFT, leftArrow)
+
+        // Straight arrow: centered stem + symmetric arrowhead
+        val straightArrow = MapsArrowBitmapClassifier.classifyMask(size, size) { x, y ->
+            (x in 14..17 && y in 10..27) ||
+                (y in 4..12 && kotlin.math.abs(x - 15.5) <= (y - 3) * 0.9)
+        }
+        assertEquals(DirectionArrow.STRAIGHT, straightArrow)
+
+        // U-turn arrow: two separated stems + top arch
+        val uTurnArrow = MapsArrowBitmapClassifier.classifyMask(size, size) { x, y ->
+            (x in 8..11 && y in 8..25) ||
+                (x in 20..23 && y in 8..26) ||
+                (x in 8..23 && y in 6..9)
+        }
+        assertEquals(DirectionArrow.U_TURN, uTurnArrow)
     }
 }

@@ -3,6 +3,9 @@ package com.watchbridge.app.service
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -20,6 +23,8 @@ import com.watchbridge.app.data.Prefs
 import com.watchbridge.app.data.SupportedApps
 import com.watchbridge.app.logic.NavThrottleEngine
 import com.watchbridge.app.notify.WatchNotifier
+import com.watchbridge.app.parser.DirectionArrow
+import com.watchbridge.app.parser.MapsArrowBitmapClassifier
 import com.watchbridge.app.parser.MapsNotificationParser
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
@@ -250,19 +255,33 @@ class WatchBridgeListenerService : NotificationListenerService() {
         val hasAnyContent = listOf(title, primaryText, primarySub).any { it.isNotBlank() } ||
             extraCandidates.isNotEmpty()
 
-        val instruction = MapsNotificationParser.parse(
+        val parsedInstruction = MapsNotificationParser.parse(
             title = title,
             text = primaryText,
             subText = primarySub,
             extraCandidates = extraCandidates
         )
 
+        val iconArrow = if (parsedInstruction == null || parsedInstruction.arrow == DirectionArrow.UNKNOWN) {
+            detectArrowFromNotificationIcon(notification)
+        } else {
+            null
+        }
+
+        val instruction = when {
+            parsedInstruction == null -> null
+            parsedInstruction.arrow == DirectionArrow.UNKNOWN && iconArrow != null ->
+                parsedInstruction.copy(arrow = iconArrow)
+            else -> parsedInstruction
+        }
+
         val rvSummary = if (remoteTexts.isNotEmpty()) {
             " | RV=${remoteTexts.take(8).joinToString("/")}"
         } else {
             ""
         }
-        val rawSummary = "T='$title' | X='$primaryText' | B='$bigText' | S='$primarySub'$rvSummary" +
+        val icoSummary = if (iconArrow != null) " | ICO=${iconArrow.name}" else ""
+        val rawSummary = "T='$title' | X='$primaryText' | B='$bigText' | S='$primarySub'$rvSummary$icoSummary" +
             " (cat=$category, ongoing=$isOngoing, sum=$isSummary)"
 
         if (instruction == null) {
@@ -300,6 +319,64 @@ class WatchBridgeListenerService : NotificationListenerService() {
             "[${nowTime()}] " + getString(R.string.log_maps_send_error, errorReason, formatted, rawSummary)
         }
         return true
+    }
+
+    private fun detectArrowFromNotificationIcon(notification: Notification): DirectionArrow? {
+        return try {
+            val bitmap = extractLargeIconBitmap(notification) ?: return null
+            val w = bitmap.width
+            val h = bitmap.height
+            val pixels = IntArray(w * h)
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+            MapsArrowBitmapClassifier.classifyArgbPixels(w, h, pixels)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun extractLargeIconBitmap(notification: Notification): Bitmap? {
+        val maxSize = 64
+        try {
+            val icon = notification.getLargeIcon()
+            if (icon != null) {
+                val drawable = icon.loadDrawable(this)
+                if (drawable != null) {
+                    return drawableToScaledBitmap(drawable, maxSize)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return try {
+            @Suppress("DEPRECATION")
+            val legacy = notification.largeIcon ?: return null
+            if (legacy.width > maxSize || legacy.height > maxSize) {
+                val scale = maxSize.toFloat() / maxOf(legacy.width, legacy.height)
+                val tw = (legacy.width * scale).toInt().coerceAtLeast(1)
+                val th = (legacy.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(legacy, tw, th, true)
+            } else {
+                legacy
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun drawableToScaledBitmap(drawable: Drawable, maxSize: Int): Bitmap {
+        val origW = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxSize
+        val origH = drawable.intrinsicHeight.takeIf { it > 0 } ?: maxSize
+        val scale = if (origW > maxSize || origH > maxSize) {
+            maxSize.toFloat() / maxOf(origW, origH)
+        } else {
+            1f
+        }
+        val w = (origW * scale).toInt().coerceAtLeast(1)
+        val h = (origH * scale).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, w, h)
+        drawable.draw(canvas)
+        return bitmap
     }
 
     private fun extractRemoteViewTexts(sourcePkg: String, notification: Notification): List<String> {

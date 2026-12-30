@@ -42,13 +42,13 @@ class NavThrottleEngine(
             prev.street.isNotBlank() &&
             !instruction.street.equals(prev.street, ignoreCase = true)
 
-        val distanceDroppedEnough = isDistanceDropSignificant(
+        val distanceChanged = isDistanceChangeSignificant(
             previousMeters = prev.distanceMeters,
             currentMeters = instruction.distanceMeters,
             thresholdMeters = distanceThresholdMeters
         )
 
-        return if (directionChanged || streetChanged || distanceDroppedEnough) {
+        return if (directionChanged || streetChanged || distanceChanged) {
             record(instruction, now)
             true
         } else {
@@ -56,14 +56,15 @@ class NavThrottleEngine(
         }
     }
 
-    private fun isDistanceDropSignificant(
+    private fun isDistanceChangeSignificant(
         previousMeters: Int?,
         currentMeters: Int?,
         thresholdMeters: Int
     ): Boolean {
         if (previousMeters == null || currentMeters == null) return false
         val threshold = thresholdMeters.coerceAtLeast(1)
-        return (previousMeters - currentMeters) >= threshold
+        // Emit when remaining distance drops enough OR resets upward onto a new maneuver (e.g. 0m -> 80m).
+        return (previousMeters - currentMeters) >= threshold || (currentMeters - previousMeters) >= 20
     }
 
     private fun record(instruction: NavInstruction, timeMs: Long) {
