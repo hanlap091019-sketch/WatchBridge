@@ -232,4 +232,17 @@ class WatchBridgeLogicTest {
         }
         assertEquals(DirectionArrow.U_TURN, uTurnArrow)
     }
+
+    @Test
+    fun rightTurnWithLowArrowheadWingNotMisclassifiedAsUTurn() {
+        val size = 32
+        // Mimics the exact Google Maps rounded right-turn icon where the arrowhead's
+        // bottom wing hangs down into the 55%..70% vertical band beside the left stem.
+        val mapsRight = MapsArrowBitmapClassifier.classifyMask(size, size) { x, y ->
+            (x in 4..7 && y in 12..27) || // left vertical stem
+                (x in 6..24 && y in 9..13) || // top turn bar
+                (x in 19..28 && y in 4..20 && (x - 19) <= 9 - kotlin.math.abs(y - 11)) // large right arrowhead
+        }
+        assertEquals(DirectionArrow.RIGHT, mapsRight)
+    }
 }

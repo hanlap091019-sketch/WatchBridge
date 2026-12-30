@@ -47,12 +47,14 @@ object MapsArrowBitmapClassifier {
         val bh = maxY - minY + 1
         if (bw < 6 || bh < 6) return null
 
-        // Check for a U-turn: two distinct vertical stems separated by a horizontal gap in the lower half.
+        // Check for a U-turn: two distinct vertical stems separated by a horizontal gap
+        // near the VERY BOTTOM (y = 0.78..0.95). Scanning higher (e.g. 0.55) falsely catches
+        // the lower wing of a right/left-turn arrowhead alongside the vertical stem!
         var dualStemRows = 0
-        val scanStartY = minY + (bh * 0.55f).toInt()
-        val scanEndY = minY + (bh * 0.92f).toInt()
+        val scanStartY = minY + (bh * 0.78f).toInt()
+        val scanEndY = minY + (bh * 0.95f).toInt()
         val totalScanRows = (scanEndY - scanStartY + 1).coerceAtLeast(1)
-        val minGapWidth = (bw * 0.12f).toInt().coerceAtLeast(2)
+        val minGapWidth = (bw * 0.14f).toInt().coerceAtLeast(2)
 
         for (y in scanStartY..scanEndY) {
             var state = 0 // 0 = before left stem, 1 = in left stem, 2 = in gap, 3 = in right stem
@@ -77,13 +79,13 @@ object MapsArrowBitmapClassifier {
             }
             if (state == 3) dualStemRows++
         }
-        if (dualStemRows.toFloat() / totalScanRows >= 0.35f) {
+        if (dualStemRows.toFloat() / totalScanRows >= 0.65f) {
             return DirectionArrow.U_TURN
         }
 
-        // Compute normalized X centroids for the top third (arrowhead) and bottom third (stem).
-        val topEndY = minY + (bh * 0.38f).toInt()
-        val bottomStartY = minY + (bh * 0.65f).toInt()
+        // Compute normalized X centroids for the top (arrowhead + turn arm) and very bottom (stem only).
+        val topEndY = minY + (bh * 0.45f).toInt()
+        val bottomStartY = minY + (bh * 0.72f).toInt()
 
         var topSumX = 0.0
         var topCount = 0
@@ -122,7 +124,7 @@ object MapsArrowBitmapClassifier {
         val bottomX = (bottomSumX / bottomCount).toFloat()
         val shift = topX - bottomX
 
-        // Count bottom-half width relative to total bounding box width.
+        // Count bottom-stem center relative to total bounding box width.
         var bottomMinX = maxX
         var bottomMaxX = minX
         for (y in bottomStartY..maxY) {
