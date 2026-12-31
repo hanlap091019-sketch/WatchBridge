@@ -24,6 +24,8 @@ import com.watchbridge.app.data.SupportedApps
 import com.watchbridge.app.databinding.ActivityMainBinding
 import com.watchbridge.app.notify.WatchNotifier
 import com.watchbridge.app.service.WatchBridgeListenerService
+import com.watchbridge.app.update.ReleaseInfo
+import com.watchbridge.app.update.UpdateChecker
 
 class MainActivity : AppCompatActivity() {
 
@@ -137,6 +139,10 @@ class MainActivity : AppCompatActivity() {
         updateCustomOttSummary()
         binding.btnManageOttApps.setOnClickListener {
             showCustomOttAppPicker()
+        }
+
+        binding.btnCheckUpdate.setOnClickListener {
+            checkForUpdates()
         }
 
         // Distance threshold slider
@@ -438,5 +444,116 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(getString(R.string.action_cancel), null)
             .show()
+    }
+
+    private fun checkForUpdates() {
+        binding.btnCheckUpdate.isEnabled = false
+        binding.btnCheckUpdate.text = getString(R.string.btn_checking_update)
+
+        Thread {
+            val release = try {
+                UpdateChecker.checkLatestRelease()
+            } catch (_: Throwable) {
+                null
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                binding.btnCheckUpdate.isEnabled = true
+                binding.btnCheckUpdate.text = getString(R.string.btn_check_update)
+
+                if (release == null) {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.toast_update_check_failed),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@runOnUiThread
+                }
+
+                if (!UpdateChecker.isNewerVersion(release.versionName, BuildConfig.VERSION_NAME)) {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.toast_update_up_to_date, BuildConfig.VERSION_NAME),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@runOnUiThread
+                }
+
+                showUpdateAvailableDialog(release)
+            }
+        }.start()
+    }
+
+    private fun showUpdateAvailableDialog(release: ReleaseInfo) {
+        val message = buildString {
+            append(
+                getString(
+                    R.string.dialog_update_message_default,
+                    BuildConfig.VERSION_NAME,
+                    release.versionName
+                )
+            )
+            if (release.sizeBytes > 0L) {
+                val mb = release.sizeBytes / (1024.0 * 1024.0)
+                append(String.format(" (%.1f MB)", mb))
+            }
+            if (release.notes.isNotBlank()) {
+                append("\n\n").append(release.notes.take(400))
+            }
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.dialog_update_title, release.versionName))
+            .setMessage(message)
+            .setPositiveButton(getString(R.string.action_update_now)) { _, _ ->
+                if (!UpdateChecker.canRequestInstallPackages(this)) {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.toast_update_install_permission),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    UpdateChecker.openInstallPermissionSettings(this)
+                } else {
+                    downloadAndInstallApk(release)
+                }
+            }
+            .setNegativeButton(getString(R.string.action_later), null)
+            .show()
+    }
+
+    private fun downloadAndInstallApk(release: ReleaseInfo) {
+        val progressDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.dialog_downloading_title, release.versionName))
+            .setMessage("0%")
+            .setCancelable(false)
+            .create()
+        progressDialog.show()
+
+        Thread {
+            try {
+                val apkFile = UpdateChecker.downloadApk(this, release) { pct, _, _ ->
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && progressDialog.isShowing) {
+                            progressDialog.setMessage("$pct%")
+                        }
+                    }
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (progressDialog.isShowing) progressDialog.dismiss()
+                    UpdateChecker.launchApkInstaller(this, apkFile)
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (progressDialog.isShowing) progressDialog.dismiss()
+                    Toast.makeText(
+                        this,
+                        getString(R.string.toast_update_download_failed, e.message ?: "unknown"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
     }
 }

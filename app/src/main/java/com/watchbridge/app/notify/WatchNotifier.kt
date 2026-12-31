@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.watchbridge.app.R
+import com.watchbridge.app.service.NavActionReceiver
 import com.watchbridge.app.ui.MainActivity
 
 /**
@@ -156,6 +157,11 @@ object WatchNotifier {
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setContentIntent(openAppIntent(context, 100))
+            .addAction(
+                0,
+                context.getString(R.string.action_stop_nav),
+                stopNavIntent(context)
+            )
             .build()
 
         val nextId = NAV_NOTIFICATION_BASE_ID + 1 + (navSequence++ % ID_RING_SIZE)
@@ -275,6 +281,18 @@ object WatchNotifier {
         return PendingIntent.getActivity(
             context,
             requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun stopNavIntent(context: Context): PendingIntent {
+        val intent = Intent(context, NavActionReceiver::class.java).apply {
+            action = NavActionReceiver.ACTION_STOP_NAVIGATION
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            300,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

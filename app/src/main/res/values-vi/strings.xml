@@ -85,4 +85,22 @@
     <string name="log_maps_throttled">Chặn spam: %1$s\nGốc: %2$s</string>
     <string name="log_maps_sent">Đã gửi: %1$s\nGốc: %2$s</string>
     <string name="log_maps_send_error">LỖI GỬI (%1$s): %2$s\nGốc: %3$s</string>
+
+    <!-- Stop Navigation Action -->
+    <string name="action_stop_nav">Tắt dẫn đường</string>
+    <string name="toast_nav_stopped_maps">Đã tắt dẫn đường Google Maps</string>
+    <string name="toast_nav_cleared">Đã xóa thông báo dẫn đường</string>
+
+    <!-- In-App Update -->
+    <string name="btn_check_update">Kiểm tra cập nhật</string>
+    <string name="btn_checking_update">Đang kiểm tra cập nhật…</string>
+    <string name="toast_update_up_to_date">Bạn đang dùng bản mới nhất (v%1$s)</string>
+    <string name="toast_update_check_failed">Không kiểm tra được cập nhật. Hãy kiểm tra mạng và thử lại.</string>
+    <string name="dialog_update_title">Có bản cập nhật mới: v%1$s</string>
+    <string name="dialog_update_message_default">Phiên bản hiện tại: v%1$s\nBạn có muốn tải và cài đặt v%2$s?</string>
+    <string name="action_update_now">Cập nhật ngay</string>
+    <string name="action_later">Để sau</string>
+    <string name="dialog_downloading_title">Đang tải v%1$s…</string>
+    <string name="toast_update_install_permission">Hãy cho phép WatchBridge cài đặt ứng dụng, rồi bấm Cập nhật lại</string>
+    <string name="toast_update_download_failed">Tải thất bại: %1$s</string>
 </resources>

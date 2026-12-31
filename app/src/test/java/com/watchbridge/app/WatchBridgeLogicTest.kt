@@ -4,6 +4,7 @@ import com.watchbridge.app.logic.NavThrottleEngine
 import com.watchbridge.app.parser.DirectionArrow
 import com.watchbridge.app.parser.MapsArrowBitmapClassifier
 import com.watchbridge.app.parser.MapsNotificationParser
+import com.watchbridge.app.update.UpdateChecker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -244,5 +245,13 @@ class WatchBridgeLogicTest {
                 (x in 19..28 && y in 4..20 && (x - 19) <= 9 - kotlin.math.abs(y - 11)) // large right arrowhead
         }
         assertEquals(DirectionArrow.RIGHT, mapsRight)
+    }
+
+    @Test
+    fun updateVersionComparisonWorks() {
+        assertTrue(UpdateChecker.isNewerVersion("1.0.28", "1.0.27"))
+        assertTrue(UpdateChecker.isNewerVersion("v1.1.0", "1.0.99"))
+        assertFalse(UpdateChecker.isNewerVersion("1.0.27", "1.0.27"))
+        assertFalse(UpdateChecker.isNewerVersion("1.0.26", "1.0.27"))
     }
 }

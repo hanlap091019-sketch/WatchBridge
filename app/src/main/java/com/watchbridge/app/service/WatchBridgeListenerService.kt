@@ -140,6 +140,7 @@ class WatchBridgeListenerService : NotificationListenerService() {
                     (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
                 if (isOngoingOrNav && !isGroupSummary) {
                     navThrottle.reset()
+                    cachedMapsExitIntent = null
                 }
             }
             isSupportedOttPackage(pkg) -> {
@@ -291,6 +292,8 @@ class WatchBridgeListenerService : NotificationListenerService() {
             }
             return false
         }
+
+        cacheMapsExitAction(notification)
 
         val formatted = instruction.toShortWatchText(
             useText = prefs.useTextDirections,
@@ -736,6 +739,52 @@ class WatchBridgeListenerService : NotificationListenerService() {
         fun triggerActiveMapsScan(forceEmit: Boolean = true): Boolean {
             val service = instanceRef?.get() ?: return false
             return service.scanActiveMapsNotifications(forceEmit = forceEmit, reportIfMissing = true)
+        }
+
+        @Volatile
+        private var cachedMapsExitIntent: android.app.PendingIntent? = null
+
+        private val EXIT_MAPS_KEYWORDS = listOf(
+            "thoát",
+            "dừng",
+            "kết thúc",
+            "exit",
+            "stop",
+            "end navigation",
+            "dismiss"
+        )
+
+        internal fun cacheMapsExitAction(notification: Notification) {
+            val actions = notification.actions ?: return
+            for (action in actions) {
+                val label = action.title?.toString()?.lowercase(Locale.ROOT) ?: continue
+                if (action.actionIntent != null && EXIT_MAPS_KEYWORDS.any { label.contains(it) }) {
+                    cachedMapsExitIntent = action.actionIntent
+                    return
+                }
+            }
+        }
+
+        /**
+         * Called when the user taps "Stop navigation" on WatchBridge's forwarded notification.
+         * Triggers Google Maps' own exit action if cached, clears WatchBridge's nav alert,
+         * and resets the throttle engine. Returns true if Google Maps' exit action was sent.
+         */
+        fun stopNavigationFromUser(context: Context): Boolean {
+            var exitedMaps = false
+            val exitIntent = cachedMapsExitIntent
+            cachedMapsExitIntent = null
+            if (exitIntent != null) {
+                try {
+                    exitIntent.send()
+                    exitedMaps = true
+                } catch (_: Throwable) {
+                    // Fallback: still clear WatchBridge's notification below.
+                }
+            }
+            instanceRef?.get()?.navThrottle?.reset()
+            WatchNotifier.cancelNav(context)
+            return exitedMaps
         }
     }
 }

@@ -435,6 +435,16 @@
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCheckUpdate"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/btn_check_update"
+            android:textSize="12sp"
+            app:cornerRadius="10dp" />
+
         <TextView
             android:id="@+id/tvVersion"
             android:layout_width="match_parent"
