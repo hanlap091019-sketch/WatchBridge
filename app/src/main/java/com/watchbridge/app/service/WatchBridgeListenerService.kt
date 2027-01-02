@@ -520,6 +520,10 @@ class WatchBridgeListenerService : NotificationListenerService() {
         val hasFsi = notification.fullScreenIntent != null
 
         if (!incoming) {
+            // If an existing tracked call transitioned to ongoing/ended, stop repeating it immediately.
+            if (activeCalls.remove(sbn.key) != null && activeCalls.isEmpty()) {
+                stopCallLoop()
+            }
             // Only log call-ish notifications that were skipped so regular chat messages don't spam the log.
             val combinedLower = "$title $text $channelId".lowercase(Locale.ROOT)
             if (combinedLower.contains("call") || combinedLower.contains("gọi") || hasFsi) {
@@ -547,17 +551,52 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
     private fun isIncomingCall(notification: Notification, title: String, text: String): Boolean {
         val combinedLower = "$title $text".lowercase(Locale.ROOT)
+        val channelLower = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notification.channelId.orEmpty().lowercase(Locale.ROOT)
+        } else {
+            ""
+        }
 
-        // Filter out missed, ended, or outgoing call notifications using title/text only
+        // Reject outgoing/ongoing channels immediately.
+        if (EXCLUDED_CHANNEL_HINTS.any { channelLower.contains(it) }) {
+            return false
+        }
+
+        // Filter out missed, ended, outgoing, or ongoing call notifications using title/text only
         // (never action labels, since an active incoming call has a "Decline"/"Từ chối" button).
         if (EXCLUDED_CALL_KEYWORDS.any { combinedLower.contains(it) }) {
             return false
         }
 
-        // Strongly reject regular chat messages (inline Reply RemoteInput or CATEGORY_MESSAGE
-        // without explicit call category/template/fullScreenIntent).
         val actions = notification.actions.orEmpty()
         val hasInlineReply = actions.any { !it.remoteInputs.isNullOrEmpty() }
+        val actionTitles = actions.mapNotNull { it.title?.toString()?.lowercase(Locale.ROOT) }
+        val hasAnswerAction = !hasInlineReply && actionTitles.any { act ->
+            ANSWER_ACTION_KEYWORDS.any { act.contains(it) }
+        }
+        val hasDeclineAction = actionTitles.any { act ->
+            DECLINE_ACTION_KEYWORDS.any { act.contains(it) }
+        }
+        val hasOutgoingOrOngoingAction = actionTitles.any { act ->
+            OUTGOING_OR_ONGOING_ACTION_KEYWORDS.any { act.contains(it) }
+        }
+
+        // On Android 12+ (CallStyle), android.callType explicitly marks incoming (1) vs ongoing (2).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val callType = notification.extras?.getInt(EXTRA_CALL_TYPE, 0) ?: 0
+            if (callType == CALL_TYPE_ONGOING) {
+                return false
+            }
+            if (callType == CALL_TYPE_INCOMING && !hasOutgoingOrOngoingAction) {
+                return true
+            }
+        }
+
+        // An outgoing or active ongoing call shows Hang-up/End/Speaker/Mute with NO Answer button.
+        if (hasOutgoingOrOngoingAction && !hasAnswerAction) {
+            return false
+        }
+
         val isCallCategory = notification.category == Notification.CATEGORY_CALL
         val template = notification.extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
         val isCallStyle = template.contains("CallStyle", ignoreCase = true)
@@ -578,18 +617,12 @@ class WatchBridgeListenerService : NotificationListenerService() {
             return true
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = notification.channelId.orEmpty().lowercase(Locale.ROOT)
-            if (CALL_CHANNEL_HINTS.any { ch.contains(it) }) {
-                return true
-            }
+        if (CALL_CHANNEL_HINTS.any { channelLower.contains(it) }) {
+            return true
         }
 
         // Note: In Vietnamese, both "Reply" (chat message) and "Answer" (call) are "Trả lời".
         // Only treat action buttons as a call if BOTH an Answer button AND a Decline button exist.
-        val actionTitles = actions.mapNotNull { it.title?.toString()?.lowercase(Locale.ROOT) }
-        val hasAnswerAction = actionTitles.any { act -> ANSWER_ACTION_KEYWORDS.any { act.contains(it) } }
-        val hasDeclineAction = actionTitles.any { act -> DECLINE_ACTION_KEYWORDS.any { act.contains(it) } }
         if (hasAnswerAction && hasDeclineAction) {
             return true
         }
@@ -633,6 +666,9 @@ class WatchBridgeListenerService : NotificationListenerService() {
 
     companion object {
         private const val MAX_CALL_REPEAT_DURATION_MS = 60_000L
+        private const val EXTRA_CALL_TYPE = "android.callType"
+        private const val CALL_TYPE_INCOMING = 1
+        private const val CALL_TYPE_ONGOING = 2
 
         @Volatile
         var isConnected: Boolean = false
@@ -649,6 +685,12 @@ class WatchBridgeListenerService : NotificationListenerService() {
             "voip_call",
             "call_notification",
             "ringing_call"
+        )
+
+        private val EXCLUDED_CHANNEL_HINTS = listOf(
+            "outgoing",
+            "ongoing_call",
+            "active_call"
         )
 
         private val ANSWER_ACTION_KEYWORDS = listOf(
@@ -669,12 +711,29 @@ class WatchBridgeListenerService : NotificationListenerService() {
             "end call"
         )
 
+        private val OUTGOING_OR_ONGOING_ACTION_KEYWORDS = listOf(
+            "kết thúc",
+            "gác máy",
+            "tắt máy",
+            "hủy cuộc gọi",
+            "huỷ cuộc gọi",
+            "loa ngoài",
+            "tắt tiếng",
+            "tắt mic",
+            "hang up",
+            "end call",
+            "cancel",
+            "speaker",
+            "mute"
+        )
+
         private val INCOMING_CALL_KEYWORDS = listOf(
             "cuộc gọi đến",
             "cuộc gọi âm thanh",
             "cuộc gọi thoại",
             "cuộc gọi video",
-            "đang gọi",
+            "đang gọi cho bạn",
+            "đang gọi đến",
             "đang đổ chuông",
             "chạm để trả lời",
             "gọi thoại",
@@ -697,12 +756,21 @@ class WatchBridgeListenerService : NotificationListenerService() {
             "call ended",
             "cuộc gọi đi",
             "outgoing call",
+            "bạn đang gọi",
+            "đang kết nối",
+            "đang liên hệ",
             "từ chối",
             "declined",
             "đang diễn ra",
             "ongoing call",
+            "active call",
+            "in call",
+            "dialing",
+            "connecting",
             "return to call",
-            "quay lại cuộc gọi"
+            "tap to return",
+            "quay lại cuộc gọi",
+            "chạm để quay lại"
         )
 
         fun isListenerEnabled(context: Context): Boolean {
